@@ -1,0 +1,153 @@
+@implements IDisposable
+@inject RecurringExpenseService RecurringExpenseService
+
+<EditForm EditContext="editContext" OnSubmit="SaveAsync" class="card card-body mb-3 text-body">
+    <div class="row g-3">
+        <div class="col-12">
+            <label for="rule-description" class="form-label">Description</label>
+            <InputText id="rule-description" class="form-control" @bind-Value="Model.Description"/>
+            <ValidationMessage For="() => Model.Description"/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="rule-amount" class="form-label">Amount</label>
+            <InputNumber id="rule-amount" class="form-control" step="any" @bind-Value="Model.Amount"
+                         ParsingErrorMessage="Enter a valid amount."/>
+            <ValidationMessage For="() => Model.Amount"/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="rule-currency" class="form-label">Currency</label>
+            <InputSelect id="rule-currency" class="form-select" @bind-Value="Model.Currency">
+                @foreach (var currency in Enum.GetValues<Currency>())
+                {
+                    <option value="@currency">@currency</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-4">
+            <label for="rule-day" class="form-label">Day of the month</label>
+            <InputNumber id="rule-day" class="form-control" min="1" max="31" @bind-Value="Model.DayOfMonth"
+                         ParsingErrorMessage="Enter a day from 1 to 31."/>
+            <div class="form-text">Shorter months use their last day.</div>
+            <ValidationMessage For="() => Model.DayOfMonth"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="rule-start" class="form-label">Start date</label>
+            <InputDate id="rule-start" class="form-control" @bind-Value="Model.StartDate"
+                       ParsingErrorMessage="Enter a valid date."/>
+            <ValidationMessage For="() => Model.StartDate"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="rule-end" class="form-label">End date (optional)</label>
+            <InputDate id="rule-end" class="form-control" @bind-Value="Model.EndDate"
+                       ParsingErrorMessage="Enter a valid date."/>
+            <ValidationMessage For="() => Model.EndDate"/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="rule-category" class="form-label">Category</label>
+            <InputSelect id="rule-category" class="form-select" @bind-Value="Model.CategoryId">
+                <option value="@Guid.Empty">Choose a category</option>
+                @foreach (var category in Categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => Model.CategoryId"/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="rule-bucket" class="form-label">Bucket</label>
+            <InputSelect id="rule-bucket" class="form-select" @bind-Value="Model.Bucket">
+                @foreach (var bucket in Enum.GetValues<ExpenseBucket>())
+                {
+                    <option value="@bucket">@bucket</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-4">
+            <label for="rule-method" class="form-label">Payment method (optional)</label>
+            <InputSelect id="rule-method" class="form-select" @bind-Value="Model.PaymentMethod">
+                <option value="">Choose a method</option>
+                @foreach (var method in Enum.GetValues<PaymentMethod>())
+                {
+                    <option value="@method">@method.Label()</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-12 form-text">
+            Changes apply only to entries that haven't been generated yet. Edit existing ones in the expense list.
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+
+    [Parameter, EditorRequired]
+    public required RecurringRuleInput Model { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<Category> Categories { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) => messages.Clear(args.FieldIdentifier);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        var errors = await RecurringExpenseService.SaveAsync(Model, cancellation.Token);
+        foreach (var error in errors)
+        {
+            messages.Add(editContext.Field(error.Field), error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+
+        if (errors.Count == 0)
+        {
+            await OnSaved.InvokeAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

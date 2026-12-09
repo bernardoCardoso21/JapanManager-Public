@@ -1,0 +1,178 @@
+@implements IDisposable
+@inject StudyService StudyService
+
+<EditForm EditContext="editContext" OnSubmit="SaveAsync" class="@(IsEdit ? "" : "card card-body mb-3")">
+    <div class="row g-2 mb-2">
+        <div class="col-6 col-md-3">
+            <label for="@Id("minutes")" class="form-label">Minutes</label>
+            <InputNumber @ref="minutesInput" id="@Id("minutes")" class="@(IsEdit ? "form-control" : "form-control form-control-lg")"
+                         inputmode="numeric" autocomplete="off" @bind-Value="model.Minutes"
+                         ParsingErrorMessage="Enter a whole number of minutes."/>
+            <ValidationMessage For="() => model.Minutes"/>
+        </div>
+        <div class="col-6 col-md-4">
+            <label for="@Id("activity")" class="form-label">Activity</label>
+            <InputSelect id="@Id("activity")" class="@(IsEdit ? "form-select" : "form-select form-select-lg")"
+                         @bind-Value="model.ActivityId">
+                @if (model.ActivityId == Guid.Empty)
+                {
+                    <option value="@Guid.Empty">Choose...</option>
+                }
+                @foreach (var activity in Activities)
+                {
+                    <option value="@activity.Id">@activity.Name</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => model.ActivityId"/>
+        </div>
+        <div class="col-12 col-md-5">
+            <label for="@Id("date")" class="form-label">Date</label>
+            <InputDate id="@Id("date")" class="@(IsEdit ? "form-control" : "form-control form-control-lg")" @bind-Value="model.Date"/>
+            <ValidationMessage For="() => model.Date"/>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label for="@Id("notes")" class="form-label">Notes (optional)</label>
+        <InputText id="@Id("notes")" class="form-control" autocomplete="off" @bind-Value="model.Notes"/>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="submit" class="btn btn-primary @(IsEdit ? "" : "btn-lg")">Save</button>
+        @if (IsEdit)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        }
+        <span class="small" role="status">@savedMessage</span>
+    </div>
+</EditForm>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private readonly Input model = new();
+    private readonly EditContext editContext;
+    private readonly ValidationMessageStore messages;
+    private InputNumber<int?>? minutesInput;
+    private string? savedMessage;
+    private bool saving;
+    private bool focusMinutes;
+
+    [Parameter]
+    public StudyLog? Log { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<StudyActivity> Activities { get; set; }
+
+    [Parameter, EditorRequired]
+    public DateOnly Today { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private bool IsEdit => Log is not null;
+
+    public StudyLogForm()
+    {
+        editContext = new EditContext(model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) =>
+        {
+            messages.Clear(args.FieldIdentifier);
+            savedMessage = null;
+        };
+    }
+
+    protected override void OnInitialized()
+    {
+        model.Date = Log?.Date ?? Today;
+        model.Minutes = Log?.Minutes;
+        model.ActivityId = Log?.ActivityId ?? Guid.Empty;
+        model.Notes = Log?.Notes;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusMinutes && minutesInput?.Element is { } element)
+        {
+            focusMinutes = false;
+            await element.FocusAsync();
+        }
+    }
+
+    private string Id(string field) => $"{(IsEdit ? "edit" : "quick")}-{field}";
+
+    private async Task SaveAsync()
+    {
+        if (saving)
+        {
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            messages.Clear();
+
+            if (!editContext.Validate())
+            {
+                return;
+            }
+
+            var log = new StudyLog
+            {
+                Id = Log?.Id ?? Guid.CreateVersion7(),
+                Date = model.Date,
+                Minutes = model.Minutes ?? 0,
+                ActivityId = model.ActivityId,
+                Notes = model.Notes,
+            };
+
+            var errors = await StudyService.SaveAsync(log, cancellation.Token);
+            foreach (var error in errors)
+            {
+                messages.Add(editContext.Field(error.Field), error.Message);
+            }
+
+            editContext.NotifyValidationStateChanged();
+
+            if (errors.Count == 0)
+            {
+                if (!IsEdit)
+                {
+                    savedMessage = $"Saved {log.Minutes} min.";
+                    model.Minutes = null;
+                    model.Notes = null;
+                    editContext.MarkAsUnmodified();
+                    focusMinutes = true;
+                }
+
+                await OnSaved.InvokeAsync();
+            }
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+
+    // Field names match StudyLog, so that the service's validation errors land on the right input.
+    private sealed class Input
+    {
+        public DateOnly Date { get; set; }
+
+        public int? Minutes { get; set; }
+
+        public Guid ActivityId { get; set; }
+
+        public string? Notes { get; set; }
+    }
+}

@@ -1,0 +1,134 @@
+@page "/money/daily"
+@using System.Globalization
+@using JapanManager.Web.Components
+@using JapanManager.Web.Features.Budget
+@implements IDisposable
+@inject DailyService DailyService
+
+<PageTitle>Daily</PageTitle>
+
+<h1>Daily</h1>
+
+@if (summary is not null && input is not null)
+{
+    var spent = summary.SpentToday(DisplayCurrency);
+    var allowance = summary.Allowance(DisplayCurrency);
+
+    @if (summary.Categories.Count == 0)
+    {
+        <p>
+            No category counts toward the daily allowance yet. Choose them in
+            <a href="money/categories">Categories</a>.
+        </p>
+    }
+    else
+    {
+        <QuickAddForm Model="input" Categories="summary.Categories" OnSaved="LoadAsync"/>
+    }
+
+    <section class="mb-4" aria-labelledby="today-heading">
+        <h2 id="today-heading" class="h4">Today, @FormatDate(summary.Today)</h2>
+        <div class="row g-2 mb-2">
+            <div class="col-6">
+                <div class="card card-body h-100 @BorderClass(summary.Level(DisplayCurrency))">
+                    <div>Spent</div>
+                    <div class="h3 mb-0">@spent</div>
+                    @if (summary.Level(DisplayCurrency) is { } level)
+                    {
+                        <div class="small">@LevelLabel(level)</div>
+                    }
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="card card-body h-100">
+                    <div>Allowance</div>
+                    @if (allowance is null)
+                    {
+                        <a href="money">Set a budget</a>
+                    }
+                    else
+                    {
+                        <div class="h3 mb-0">@allowance</div>
+                    }
+                    @if (summary.Overspent(DisplayCurrency) is { } overspent)
+                    {
+                        <div class="small text-danger">The month is overspent by @overspent</div>
+                    }
+                </div>
+            </div>
+        </div>
+        <p class="small text-body-secondary mb-0">
+            For reference: food ¥2,000 and transport ¥800 per day. Spending is converted at the rate saved with each
+            payment, and budgets at the planning rate
+            (€1 = ¥@summary.PlanningRate.ToString("0.####", CultureInfo.InvariantCulture)).
+        </p>
+    </section>
+
+    <section aria-labelledby="month-heading">
+        <h2 id="month-heading" class="h4">@summary.Today.ToString("MMMM yyyy", CultureInfo.InvariantCulture)</h2>
+        <BarChart Title="Spent per day" Points="Points(summary)" Format="FormatAmount" Reference="allowance?.Amount"
+                  ReferenceName="Today's allowance"/>
+        <p class="small text-body-secondary">
+            Spent per day, with today in a darker colour.
+            @if (allowance is not null)
+            {
+                <text>The dashed line is today's allowance.</text>
+            }
+        </p>
+    </section>
+}
+
+@code {
+    private const int DaysPerLabel = 5;
+
+    private readonly CancellationTokenSource cancellation = new();
+    private DailySummary? summary;
+    private QuickAddInput? input;
+
+    [CascadingParameter(Name = "DisplayCurrency")]
+    public Currency DisplayCurrency { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        input = await DailyService.CreateInputAsync(cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => summary = await DailyService.GetAsync(cancellation.Token);
+
+    private static string FormatDate(DateOnly date) => date.ToString("d MMMM", CultureInfo.InvariantCulture);
+
+    private string FormatAmount(decimal amount) => new Money(amount, DisplayCurrency).ToString();
+
+    private List<ChartPoint> Points(DailySummary shown) =>
+        shown.Days(DisplayCurrency)
+            .Select(day => new ChartPoint(
+                FormatDate(day.Date),
+                day.Spent.Amount,
+                day.Date.Day == 1 || day.Date.Day % DaysPerLabel == 0
+                    ? day.Date.Day.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                day.Date == shown.Today))
+            .ToList();
+
+    private static string BorderClass(BudgetLevel? level) => level switch
+    {
+        BudgetLevel.Red => "border-2 border-danger",
+        BudgetLevel.Amber => "border-2 border-warning",
+        BudgetLevel.Normal => "border-2 border-success",
+        _ => "",
+    };
+
+    private static string LevelLabel(BudgetLevel level) => level switch
+    {
+        BudgetLevel.Red => "Well over the allowance",
+        BudgetLevel.Amber => "Slightly over the allowance",
+        _ => "Within the allowance",
+    };
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

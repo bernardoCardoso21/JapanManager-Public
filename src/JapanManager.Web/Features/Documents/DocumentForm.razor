@@ -1,0 +1,126 @@
+@implements IDisposable
+@inject DocumentService DocumentService
+
+<EditForm EditContext="editContext" OnSubmit="SaveAsync" class="card card-body mb-3 text-body">
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="alert alert-info small mb-0">
+                Don't enter passport, residence card or other document numbers.
+            </div>
+        </div>
+
+        <div class="col-12">
+            <label for="document-name" class="form-label">Name</label>
+            <InputText id="document-name" class="form-control" @bind-Value="Model.Name"/>
+            <ValidationMessage For="() => Model.Name"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="document-category" class="form-label">Category</label>
+            <InputSelect id="document-category" class="form-select" @bind-Value="Model.Category">
+                @foreach (var category in Enum.GetValues<DocumentCategory>())
+                {
+                    <option value="@category">@category.Label()</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-6">
+            <label for="document-status" class="form-label">Status</label>
+            <InputSelect id="document-status" class="form-select" @bind-Value="Model.Status">
+                @foreach (var status in Enum.GetValues<DocumentStatus>())
+                {
+                    <option value="@status">@status</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-6">
+            <label for="document-issue-date" class="form-label">Issue date</label>
+            <InputDate id="document-issue-date" class="form-control" @bind-Value="Model.IssueDate"
+                       ParsingErrorMessage="Enter a valid date."/>
+            <ValidationMessage For="() => Model.IssueDate"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="document-expiry-date" class="form-label">Expiry date</label>
+            <InputDate id="document-expiry-date" class="form-control" @bind-Value="Model.ExpiryDate"
+                       ParsingErrorMessage="Enter a valid date."/>
+            <ValidationMessage For="() => Model.ExpiryDate"/>
+        </div>
+
+        <div class="col-12">
+            <label for="document-location" class="form-label">Location</label>
+            <InputText id="document-location" class="form-control" @bind-Value="Model.Location"/>
+            <div class="form-text">Where it is, or a link to it in your own cloud drive.</div>
+        </div>
+
+        <div class="col-12">
+            <label for="document-notes" class="form-label">Notes</label>
+            <InputTextArea id="document-notes" class="form-control" rows="3" @bind-Value="Model.Notes"/>
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+
+    [Parameter, EditorRequired]
+    public required Document Model { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) => messages.Clear(args.FieldIdentifier);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        var errors = await DocumentService.SaveAsync(Model, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            await OnSaved.InvokeAsync();
+            return;
+        }
+
+        foreach (var error in errors)
+        {
+            messages.Add(editContext.Field(error.Field), error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

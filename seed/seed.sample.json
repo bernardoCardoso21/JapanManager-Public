@@ -1,0 +1,65 @@
+{
+  "taskSections": [
+    "Visa & Admin",
+    "Housing",
+    "Packing & Shipping"
+  ],
+  "tasks": [
+    {
+      "title": "Send the application form to the example school",
+      "section": "Visa & Admin",
+      "priority": "High",
+      "dueDate": "2027-01-15",
+      "link": "https://example.com/apply"
+    },
+    {
+      "title": "Compare three share houses",
+      "section": "Housing",
+      "dueDate": "2027-02-01",
+      "notes": "Check the deposit\nCheck the commute"
+    },
+    {
+      "title": "Register the new address",
+      "section": "Visa & Admin",
+      "phase": "FirstWeeks",
+      "notes": "Within 14 days of moving in"
+    },
+    {
+      "title": "Weigh the suitcases",
+      "section": "Packing & Shipping",
+      "phase": "TravelAndArrival",
+      "priority": "Low",
+      "status": "Done"
+    }
+  ],
+  "categories": [
+    { "name": "Tuition & School" },
+    { "name": "Travel" },
+    { "name": "Food", "countsTowardDaily": true },
+    { "name": "Transport", "countsTowardDaily": true },
+    { "name": "Misc", "countsTowardDaily": true }
+  ],
+  "expenses": [
+    { "description": "Example school deposit", "date": "2027-02-01", "category": "Tuition & School", "currency": "JPY", "plannedAmount": 100000, "task": "Send the application form to the example school" },
+    { "description": "Flight", "date": "2027-03-01", "category": "Travel", "currency": "EUR", "plannedAmount": 800 },
+    { "description": "Suitcase", "date": "2026-11-02", "category": "Travel", "status": "Paid", "currency": "EUR", "plannedAmount": 100, "actualAmount": 89.9, "paymentMethod": "CardOther" }
+  ],
+  "monthlyBudgets": [
+    { "category": "Food", "month": "2027-04-01", "currency": "JPY", "amount": 50000 },
+    { "category": "Transport", "month": "2027-04-01", "currency": "JPY", "amount": 10000 },
+    { "category": "Misc", "month": "2027-04-01", "currency": "JPY", "amount": 12000 },
+    { "category": "Food", "month": "2027-06-01", "currency": "JPY", "amount": 55000, "reason": "Example of a later change" }
+  ],
+  "accounts": [
+    { "name": "Example bank", "currency": "EUR" },
+    { "name": "Example broker", "currency": "EUR", "type": "Investment" },
+    { "name": "Example yen wallet", "currency": "JPY" }
+  ],
+  "savingsGoal": { "name": "Example goal", "currency": "EUR", "target": 10000, "targetDate": "2027-02-28" },
+  "documents": [
+    { "name": "Example passport", "category": "Identity", "status": "Have", "issueDate": "2020-03-01", "expiryDate": "2030-03-01", "location": "Example drawer" },
+    { "name": "Example admission letter", "category": "School", "status": "Have", "location": "https://example.com/documents/admission" },
+    { "name": "Example lease", "category": "Housing" }
+  ],
+  "studyActivities": ["Class", "Anki/SRS", "Listening"]
+}

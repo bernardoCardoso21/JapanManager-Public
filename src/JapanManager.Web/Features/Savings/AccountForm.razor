@@ -1,0 +1,85 @@
+<EditForm EditContext="editContext" OnSubmit="SubmitAsync" class="card card-body mb-2">
+    <h3 class="h6">@Title</h3>
+
+    <ValidationSummary/>
+
+    <div class="row g-3">
+        <div class="col-12 col-md-5">
+            <label for="account-name" class="form-label">Name</label>
+            <InputText id="account-name" class="form-control" @bind-Value="Model.Name"/>
+        </div>
+
+        <div class="col-6 col-md-3">
+            <label for="account-currency" class="form-label">Currency</label>
+            <InputSelect id="account-currency" class="form-select" disabled="@CurrencyLocked"
+                         @bind-Value="Model.Currency">
+                @foreach (var currency in Enum.GetValues<Currency>())
+                {
+                    <option value="@currency">@currency</option>
+                }
+            </InputSelect>
+            @if (CurrencyLocked)
+            {
+                <div class="form-text">Fixed, because the account has balances.</div>
+            }
+        </div>
+
+        <div class="col-6 col-md-4">
+            <label for="account-type" class="form-label">Type</label>
+            <InputSelect id="account-type" class="form-select" @bind-Value="Model.Type">
+                @foreach (var type in Enum.GetValues<AccountType>())
+                {
+                    <option value="@type">@type</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+
+    [Parameter, EditorRequired]
+    public required string Title { get; set; }
+
+    [Parameter, EditorRequired]
+    public required AccountInput Model { get; set; }
+
+    [Parameter]
+    public bool CurrencyLocked { get; set; }
+
+    // Saves the account and closes this form, or returns the errors to show.
+    [Parameter, EditorRequired]
+    public required Func<AccountInput, Task<IReadOnlyList<ValidationError>>> Submit { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+        foreach (var error in await Submit(Model))
+        {
+            messages.Add(editContext.Field(error.Field), error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+    }
+}

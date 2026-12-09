@@ -1,0 +1,207 @@
+@using System.Globalization
+@using JapanManager.Web.Features.Expenses
+@implements IDisposable
+@inject TaskService TaskService
+@inject ExpenseService ExpenseService
+
+@if (payment is not null)
+{
+    <PaymentForm Payment="payment" Submit="SaveWithPaymentAsync" OnDecline="SaveWithoutPaymentAsync"
+                 OnCancel="CancelPayment"/>
+    return;
+}
+
+<EditForm EditContext="editContext" OnSubmit="SaveAsync" class="card card-body mb-3 text-body">
+    <div class="row g-3">
+        <div class="col-12">
+            <label for="task-title" class="form-label">Title</label>
+            <InputText id="task-title" class="form-control" @bind-Value="Model.Title"/>
+            <ValidationMessage For="() => Model.Title"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="task-section" class="form-label">Section</label>
+            <InputSelect id="task-section" class="form-select" @bind-Value="Model.SectionId">
+                <option value="@Guid.Empty">Choose a section</option>
+                @foreach (var section in Sections)
+                {
+                    <option value="@section.Id">@section.Name</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => Model.SectionId"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="task-phase" class="form-label">Phase</label>
+            <InputSelect id="task-phase" class="form-select" @bind-Value="Model.Phase">
+                @foreach (var phase in Enum.GetValues<TaskPhase>())
+                {
+                    <option value="@phase">@phase.Label()</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-4">
+            <label for="task-status" class="form-label">Status</label>
+            <InputSelect id="task-status" class="form-select" @bind-Value="Model.Status">
+                @foreach (var status in Enum.GetValues<RelocationTaskStatus>())
+                {
+                    <option value="@status">@status</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-4">
+            <label for="task-priority" class="form-label">Priority</label>
+            <InputSelect id="task-priority" class="form-select" @bind-Value="Model.Priority">
+                @foreach (var priority in Enum.GetValues<TaskPriority>())
+                {
+                    <option value="@priority">@priority</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-4">
+            <label for="task-due-date" class="form-label">Due date</label>
+            <InputDate id="task-due-date" class="form-control" @bind-Value="Model.DueDate"
+                       ParsingErrorMessage="Enter a valid date."/>
+            <ValidationMessage For="() => Model.DueDate"/>
+        </div>
+
+        <div class="col-12">
+            <label for="task-expense" class="form-label">Linked expense</label>
+            <InputSelect id="task-expense" class="form-select" @bind-Value="Model.PlannedExpenseId">
+                <option value="">None</option>
+                @foreach (var expense in expenses)
+                {
+                    <option value="@expense.Id">
+                        @expense.Description (@expense.Amount, @expense.Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture))
+                    </option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => Model.PlannedExpenseId"/>
+        </div>
+
+        <div class="col-12">
+            <label for="task-link" class="form-label">Link</label>
+            <InputText id="task-link" class="form-control" inputmode="url" @bind-Value="Model.Link"/>
+            <ValidationMessage For="() => Model.Link"/>
+        </div>
+
+        <div class="col-12">
+            <label for="task-notes" class="form-label">Notes</label>
+            <InputTextArea id="task-notes" class="form-control" rows="3" @bind-Value="Model.Notes"/>
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+    private IReadOnlyList<Expense> expenses = [];
+    private ExpensePayment? payment;
+    private bool wasDone;
+
+    [Parameter, EditorRequired]
+    public required RelocationTask Model { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<TaskSection> Sections { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        wasDone = Model.Status == RelocationTaskStatus.Done;
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) => messages.Clear(args.FieldIdentifier);
+
+        expenses = await ExpenseService.GetLinkableAsync(Model.PlannedExpenseId, cancellation.Token);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        if (!Show(await TaskService.ValidateAsync(Model, cancellation.Token)))
+        {
+            return;
+        }
+
+        if (!wasDone && Model is { Status: RelocationTaskStatus.Done, PlannedExpenseId: { } expenseId })
+        {
+            payment = await ExpenseService.StartPaymentAsync(expenseId, cancellation.Token);
+            if (payment is not null)
+            {
+                return;
+            }
+        }
+
+        await SaveWithoutPaymentAsync();
+    }
+
+    private async Task SaveWithoutPaymentAsync()
+    {
+        payment = null;
+        if (Show(await TaskService.SaveAsync(Model, null, cancellation.Token)))
+        {
+            await OnSaved.InvokeAsync();
+        }
+    }
+
+    private async Task<IReadOnlyList<ValidationError>> SaveWithPaymentAsync(ExpensePayment submitted)
+    {
+        var errors = await TaskService.SaveAsync(Model, submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            await OnSaved.InvokeAsync();
+        }
+
+        return errors;
+    }
+
+    private void CancelPayment() => payment = null;
+
+    private bool Show(IReadOnlyList<ValidationError> errors)
+    {
+        if (editContext is not null && messages is not null)
+        {
+            foreach (var error in errors)
+            {
+                messages.Add(editContext.Field(error.Field), error.Message);
+            }
+
+            editContext.NotifyValidationStateChanged();
+        }
+
+        return errors.Count == 0;
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

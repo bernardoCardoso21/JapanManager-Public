@@ -1,0 +1,36 @@
+@using System.Globalization
+
+@* The ring stops at 100%, but the text shows the real percentage. *@
+<div class="d-flex align-items-center gap-3">
+    <svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="@Description">
+        <circle cx="60" cy="60" r="@Radius" fill="none" stroke="#dee2e6" stroke-width="12"/>
+        <circle cx="60" cy="60" r="@Radius" fill="none" stroke="@(Percentage >= 100 ? "#146c43" : "#1b6ec2")"
+                stroke-width="12" stroke-linecap="round" transform="rotate(-90 60 60)"
+                stroke-dasharray="@Dash @Circumference"/>
+        <text x="60" y="66" text-anchor="middle" font-size="22" fill="#212529">@Percentage%</text>
+    </svg>
+    <div>
+        <div class="h4 mb-0">@Minutes min</div>
+        <div class="text-body-secondary">of @Goal min this week</div>
+    </div>
+</div>
+
+@code {
+    private const double Radius = 50;
+
+    private static readonly double Circumference = 2 * Math.PI * Radius;
+
+    [Parameter, EditorRequired]
+    public int Minutes { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Goal { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Percentage { get; set; }
+
+    private string Description => $"{Minutes} of {Goal} minutes this week, {Percentage}%";
+
+    private string Dash =>
+        (Math.Clamp(Percentage, 0, 100) / 100.0 * Circumference).ToString("0.##", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,62 @@
+@page "/account/login"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using JapanManager.Web.Components.Layout
+@inject SignInManager<IdentityUser> SignInManager
+@inject NavigationManager Navigation
+
+<PageTitle>Log in</PageTitle>
+
+<div class="mx-auto" style="max-width: 22rem;">
+    <h1 class="h3 mb-4">JapanManager</h1>
+
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <EditForm Model="Input" FormName="login" method="post" OnValidSubmit="LogInAsync">
+        <DataAnnotationsValidator/>
+        <div class="mb-3">
+            <label for="user-name" class="form-label">User name</label>
+            <InputText id="user-name" class="form-control" autocomplete="username" autofocus @bind-Value="Input.UserName"/>
+            <ValidationMessage For="() => Input.UserName"/>
+        </div>
+        <div class="mb-3">
+            <label for="password" class="form-label">Password</label>
+            <InputText id="password" type="password" class="form-control" autocomplete="current-password" @bind-Value="Input.Password"/>
+            <ValidationMessage For="() => Input.Password"/>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Log in</button>
+    </EditForm>
+</div>
+
+@code {
+    private string? error;
+
+    // Bound from the posted form, or set in OnInitialized, before the first render reads it.
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = null!;
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task LogInAsync()
+    {
+        var result = await SignInManager.PasswordSignInAsync(
+            Input.UserName, Input.Password, isPersistent: true, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            Navigation.NavigateTo(LocalReturnUrl.OrHome(ReturnUrl));
+            return;
+        }
+
+        error = result.IsLockedOut
+            ? "Too many failed attempts. Try again in 15 minutes."
+            : "Wrong user name or password.";
+    }
+}

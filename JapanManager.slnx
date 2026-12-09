@@ -1,0 +1,28 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="compose.yaml" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/README.md" />
+  </Folder>
+  <Folder Name="/docs/features/">
+    <File Path="docs/features/F00-foundation.md" />
+    <File Path="docs/features/F01-settings.md" />
+    <File Path="docs/features/F02-tasks.md" />
+    <File Path="docs/features/F03-money-exchange-rates.md" />
+    <File Path="docs/features/F04-expenses.md" />
+    <File Path="docs/features/F05-recurring-expenses.md" />
+    <File Path="docs/features/F06-budgets.md" />
+    <File Path="docs/features/F07-daily-tracker.md" />
+    <File Path="docs/features/F08-dashboard.md" />
+    <File Path="docs/features/F09-savings-runway.md" />
+    <File Path="docs/features/F10-documents.md" />
+    <File Path="docs/features/F11-study.md" />
+    <File Path="docs/features/F12-work-hours.md" />
+    <File Path="docs/features/F13-export.md" />
+    <File Path="docs/features/F14-login-deployment.md" />
+    <File Path="docs/features/F15-polish.md" />
+  </Folder>
+  <Project Path="src/JapanManager.Web/JapanManager.Web.csproj" />
+  <Project Path="tests/JapanManager.Tests/JapanManager.Tests.csproj" />
+</Solution>

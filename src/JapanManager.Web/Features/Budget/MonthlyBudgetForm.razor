@@ -1,0 +1,86 @@
+@using System.Globalization
+
+<EditForm EditContext="editContext" OnSubmit="SubmitAsync" class="card card-body text-body">
+    <h3 class="h6 text-break">@CategoryName</h3>
+    <p class="mb-2">
+        Applies from @Model.Month.ToString("MMMM yyyy", CultureInfo.InvariantCulture) until the next change.
+        Earlier months stay as they are.
+    </p>
+
+    <ValidationSummary/>
+
+    <div class="row g-3">
+        <div class="col-5 col-md-2">
+            <label for="budget-currency" class="form-label">Currency</label>
+            <InputSelect id="budget-currency" class="form-select" @bind-Value="Model.Currency">
+                @foreach (var currency in Enum.GetValues<Currency>())
+                {
+                    <option value="@currency">@currency</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-7 col-md-3">
+            <label for="budget-amount" class="form-label">Budget per month</label>
+            <InputNumber id="budget-amount" class="form-control" step="any" @bind-Value="Model.Amount"
+                         ParsingErrorMessage="Enter a valid amount."/>
+        </div>
+
+        <div class="col-md-7">
+            <label for="budget-reason" class="form-label">Reason (optional)</label>
+            <InputText id="budget-reason" class="form-control" @bind-Value="Model.Reason"/>
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+
+    [Parameter, EditorRequired]
+    public required MonthlyBudgetInput Model { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string CategoryName { get; set; }
+
+    // Saves the budget and closes this form, or returns the errors to show.
+    [Parameter, EditorRequired]
+    public required Func<MonthlyBudgetInput, Task<IReadOnlyList<ValidationError>>> Submit { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        foreach (var error in await Submit(Model))
+        {
+            messages.Add(editContext.Field(error.Field), error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+    }
+}

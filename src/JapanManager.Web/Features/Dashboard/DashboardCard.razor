@@ -1,0 +1,75 @@
+@typeparam TData where TData : class
+@implements IDisposable
+@inject ILogger<DashboardCard<TData>> Logger
+
+@if (data is null || Hidden?.Invoke(data) != true)
+{
+    <div class="col">
+        <section class="card h-100" aria-label="@Title">
+            <div class="card-header">
+                <h2 class="h5 mb-0"><a href="@Href">@Title</a></h2>
+            </div>
+            <div class="card-body">
+                @if (failed)
+                {
+                    @ErrorMessage
+                }
+                else if (data is null)
+                {
+                    <p class="text-body-secondary mb-0">Loading…</p>
+                }
+                else
+                {
+                    <ErrorBoundary>
+                        <ChildContent>@ChildContent(data)</ChildContent>
+                        <ErrorContent>@ErrorMessage</ErrorContent>
+                    </ErrorBoundary>
+                }
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly RenderFragment ErrorMessage =
+        @<p class="text-danger mb-0" role="alert">Couldn't load this card. Reload the page to try again.</p>;
+
+    private readonly CancellationTokenSource cancellation = new();
+    private TData? data;
+    private bool failed;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Href { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public required Func<CancellationToken, Task<TData>> Load { get; set; }
+
+    [Parameter, EditorRequired]
+    public required RenderFragment<TData> ChildContent { get; set; }
+
+    // Hides the whole card once its data is loaded.
+    [Parameter]
+    public Func<TData, bool>? Hidden { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            data = await Load(cancellation.Token);
+        }
+        catch (Exception exception) when (!cancellation.IsCancellationRequested)
+        {
+            Logger.LogError(exception, "Couldn't load the {Card} card.", Title);
+            failed = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

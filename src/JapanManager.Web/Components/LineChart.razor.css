@@ -1,0 +1,50 @@
+.line-chart {
+    display: block;
+    width: 100%;
+    max-width: 40rem;
+}
+
+.grid {
+    stroke: #dee2e6;
+}
+
+.baseline {
+    stroke: #6c757d;
+}
+
+.line {
+    fill: none;
+    stroke: #1b6ec2;
+    stroke-width: 2;
+}
+
+.target {
+    fill: transparent;
+}
+
+.dot {
+    fill: #1b6ec2;
+    pointer-events: none;
+}
+
+.point:hover .target {
+    fill: rgba(0, 0, 0, 0.08);
+}
+
+.tick, .value {
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.tick {
+    fill: #595f64;
+}
+
+.value {
+    fill: #212529;
+    visibility: hidden;
+}
+
+.point:hover .value {
+    visibility: visible;
+}

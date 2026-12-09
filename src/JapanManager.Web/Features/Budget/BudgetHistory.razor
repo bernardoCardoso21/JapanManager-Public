@@ -1,0 +1,52 @@
+@using System.Globalization
+@implements IDisposable
+@inject BudgetService BudgetService
+@inject UserClock UserClock
+
+@if (changes is not null)
+{
+    <ul class="list-unstyled small border-start ps-3 my-2">
+        @foreach (var (change, date) in changes)
+        {
+            <li class="text-break">
+                @Format(date, "d MMM yyyy"): @(change.OldAmount?.ToString() ?? "No budget") → @change.NewAmount
+                from @Format(change.Month, "MMM yyyy")
+                @if (change.Reason is not null)
+                {
+                    <span class="text-body-secondary ms-1">(@change.Reason)</span>
+                }
+            </li>
+        }
+    </ul>
+    @if (changes.Count == 0)
+    {
+        <p class="small text-body-secondary mb-0">No changes yet.</p>
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private List<(MonthlyBudgetChange Change, DateOnly Date)>? changes;
+
+    [Parameter, EditorRequired]
+    public Guid CategoryId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var loaded = new List<(MonthlyBudgetChange, DateOnly)>();
+        foreach (var change in await BudgetService.GetHistoryAsync(CategoryId, cancellation.Token))
+        {
+            loaded.Add((change, await UserClock.ToDateAsync(change.ChangedAt, cancellation.Token)));
+        }
+
+        changes = loaded;
+    }
+
+    private static string Format(DateOnly date, string format) => date.ToString(format, CultureInfo.InvariantCulture);
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

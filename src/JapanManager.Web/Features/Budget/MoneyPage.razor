@@ -1,0 +1,322 @@
+@page "/money"
+@using System.Globalization
+@using JapanManager.Web.Features.Expenses
+@implements IDisposable
+@inject BudgetService BudgetService
+@inject RecurringExpenseService RecurringExpenseService
+@inject UserClock UserClock
+
+<PageTitle>Money</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Money</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" href="money/daily">Daily</a>
+        <a class="btn btn-outline-secondary" href="money/expenses">Expenses</a>
+        <a class="btn btn-outline-secondary" href="money/recurring">Recurring</a>
+        <a class="btn btn-outline-secondary" href="money/savings">Savings</a>
+    </div>
+</div>
+
+@if (fund is not null && month is not null)
+{
+    <p class="small text-body-secondary">
+        Paid expenses are converted at the rate saved with each payment. Planned expenses, budgets and the starting
+        amount are converted at the planning rate (€1 = ¥@fund.PlanningRate.ToString("0.####", CultureInfo.InvariantCulture)).
+    </p>
+
+    <section class="mb-4" aria-labelledby="fund-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h2 id="fund-heading" class="h4 mb-0">Relocation fund</h2>
+            @if (fundInput is null)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="StartFundEdit">
+                    @(fund.StartingAmount is null ? "Set starting amount" : "Edit starting amount")
+                </button>
+            }
+        </div>
+
+        @if (fundInput is not null)
+        {
+            <FundForm Model="fundInput" Submit="SaveFundAsync" OnCancel="() => fundInput = null"/>
+        }
+
+        <div class="card card-body mb-2">
+            <div>Fund left after all planned costs</div>
+            @if (fund.Left(DisplayCurrency) is { } left)
+            {
+                <div class="h3 mb-0 @(left.Amount < 0 ? "text-danger" : "")">@left</div>
+                <div class="small text-body-secondary">
+                    Starting amount @fund.StartingAmount, minus paid so far and remaining planned
+                </div>
+            }
+            else
+            {
+                <div class="text-body-secondary">Set the starting amount to see what is left.</div>
+            }
+        </div>
+        <div class="row g-2">
+            @foreach (var (label, amount) in new[]
+                      {
+                          ("Planned total", fund.PlannedTotal(DisplayCurrency)),
+                          ("Paid so far", fund.Paid(DisplayCurrency)),
+                          ("Remaining planned", fund.RemainingPlanned(DisplayCurrency)),
+                      })
+            {
+                <div class="col-sm-4">
+                    <div class="card card-body h-100">
+                        <div>@label</div>
+                        <div class="h5 mb-0">@amount</div>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section aria-labelledby="month-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h2 id="month-heading" class="h4 mb-0">Budget for @FormatMonth(month.Month)</h2>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowMonthAsync(-1)">
+                    ← Previous
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowMonthAsync(1)">
+                    Next →
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+            @foreach (var (label, amount) in new[]
+                      {
+                          ("Budget", month.Budget(DisplayCurrency)),
+                          ("Spent", month.Spent(DisplayCurrency)),
+                          ("Planned", month.Planned(DisplayCurrency)),
+                          ("Remaining", month.Remaining(DisplayCurrency)),
+                      })
+            {
+                <div class="col-6 col-lg-3">
+                    <div class="card card-body h-100">
+                        <div>@label</div>
+                        <div class="h5 mb-0 @(amount.Amount < 0 ? "text-danger" : "")">@amount</div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (month.Items.Count == 0)
+        {
+            <p class="text-body-secondary">No budgets or living expenses in this month.</p>
+        }
+
+        <ul class="list-group mb-3">
+            @foreach (var item in month.Items)
+            {
+                var category = item.Category;
+                var currency = item.Budget?.Amount.Currency ?? DisplayCurrency;
+                var editLabel = item.Budget is null ? "Set budget" : "Edit";
+
+                <li @key="category.Id" class="list-group-item">
+                    @if (budgetInput is not null && budgetInput.CategoryId == category.Id)
+                    {
+                        <MonthlyBudgetForm Model="budgetInput" CategoryName="@category.Name" Submit="SaveBudgetAsync"
+                                           OnCancel="() => budgetInput = null"/>
+                    }
+                    else
+                    {
+                        <div class="d-flex justify-content-between gap-3">
+                            <div class="text-break" style="min-width: 0">@category.Name</div>
+                            @if (item.Budget is null)
+                            {
+                                <span class="badge text-bg-secondary align-self-center">No budget</span>
+                            }
+                            else
+                            {
+                                <div class="fw-semibold text-nowrap">@item.Budget.Amount</div>
+                            }
+                        </div>
+
+                        @if (item.Budget is not null)
+                        {
+                            var spentLabel = item.Percentage is { } percentage
+                                ? $"{percentage}% spent"
+                                : item.IsSpentWithZeroBudget ? "Spent without a budget" : "Nothing spent";
+
+                            <div class="progress my-1" role="progressbar" aria-label="@($"{category.Name} budget")"
+                                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="@item.BarPercentage"
+                                 aria-valuetext="@spentLabel">
+                                <div class="progress-bar @BarClass(item.Level)" style="width: @(item.BarPercentage)%"></div>
+                            </div>
+                            <div class="small">@spentLabel</div>
+                        }
+
+                        <div class="d-flex flex-wrap column-gap-3 small">
+                            <span>Spent @item.Spent(currency)</span>
+                            <span>Planned @item.Planned(currency)</span>
+                            @if (item.Remaining is { } remaining)
+                            {
+                                <span class="@(remaining.Amount < 0 ? "text-danger" : "")">Remaining @remaining</span>
+                            }
+                        </div>
+
+                        @if (item.Budget?.Reason is { } reason)
+                        {
+                            <div class="small text-body-secondary text-break">@reason</div>
+                        }
+
+                        <div class="d-flex flex-wrap gap-3">
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    aria-label="@($"{editLabel}: {category.Name}")"
+                                    @onclick="() => StartBudgetEdit(category, item.Budget)">
+                                @editLabel
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    aria-label="@($"History: {category.Name}")"
+                                    aria-expanded="@(historyId == category.Id ? "true" : "false")"
+                                    @onclick="() => historyId = historyId == category.Id ? null : category.Id">
+                                History
+                            </button>
+                        </div>
+
+                        @if (historyId == category.Id)
+                        {
+                            <BudgetHistory CategoryId="category.Id"/>
+                        }
+                    }
+                </li>
+            }
+        </ul>
+
+        @if (month.OtherCategories.Count > 0)
+        {
+            <h3 class="h6">Other categories</h3>
+            <p class="small text-body-secondary mb-2">Choose one to set its budget from this month.</p>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                @foreach (var category in month.OtherCategories)
+                {
+                    <button @key="category.Id" type="button" class="btn btn-sm btn-outline-secondary"
+                            @onclick="() => StartBudgetEdit(category, null)">
+                        @category.Name
+                    </button>
+                }
+            </div>
+
+            @if (month.OtherCategories.FirstOrDefault(other => other.Id == budgetInput?.CategoryId) is { } selected
+                 && budgetInput is not null)
+            {
+                <MonthlyBudgetForm @key="selected.Id" Model="budgetInput" CategoryName="@selected.Name"
+                                   Submit="SaveBudgetAsync" OnCancel="() => budgetInput = null"/>
+            }
+        }
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private FundSummary? fund;
+    private MonthSummary? month;
+    private RelocationFundInput? fundInput;
+    private MonthlyBudgetInput? budgetInput;
+    private Guid? historyId;
+
+    [CascadingParameter(Name = "DisplayCurrency")]
+    public Currency DisplayCurrency { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RecurringExpenseService.GenerateAsync(cancellation.Token);
+        var today = await UserClock.GetTodayAsync(cancellation.Token);
+        await LoadAsync(today.FirstOfMonth());
+    }
+
+    // Always loads both, so that the whole page uses the same planning rate.
+    private async Task LoadAsync(DateOnly shownMonth)
+    {
+        var loadedFund = await BudgetService.GetFundAsync(cancellation.Token);
+        month = await BudgetService.GetMonthAsync(shownMonth, cancellation.Token);
+        fund = loadedFund;
+    }
+
+    private static string FormatMonth(DateOnly date) => date.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+
+    private static string BarClass(BudgetLevel level) => level switch
+    {
+        BudgetLevel.Red => "bg-danger",
+        BudgetLevel.Amber => "bg-warning",
+        _ => "bg-success",
+    };
+
+    private async Task ShowMonthAsync(int offset)
+    {
+        if (month is null)
+        {
+            return;
+        }
+
+        budgetInput = null;
+        await LoadAsync(month.Month.AddMonths(offset));
+    }
+
+    private void StartFundEdit() =>
+        fundInput = new RelocationFundInput
+        {
+            Currency = fund?.StartingAmount?.Currency ?? DisplayCurrency,
+            Amount = fund?.StartingAmount?.Amount,
+        };
+
+    private async Task<IReadOnlyList<ValidationError>> SaveFundAsync(RelocationFundInput submitted)
+    {
+        if (month is null)
+        {
+            return [];
+        }
+
+        var errors = await BudgetService.SaveFundAsync(submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            fundInput = null;
+            await LoadAsync(month.Month);
+            StateHasChanged();
+        }
+
+        return errors;
+    }
+
+    private void StartBudgetEdit(Category category, MonthlyBudget? current)
+    {
+        // Choosing the same category again keeps what was typed.
+        if (month is null || budgetInput?.CategoryId == category.Id)
+        {
+            return;
+        }
+
+        historyId = null;
+        budgetInput = new MonthlyBudgetInput
+        {
+            CategoryId = category.Id,
+            Month = month.Month,
+            Currency = current?.Amount.Currency ?? DisplayCurrency,
+            Amount = current?.Amount.Amount,
+            Reason = current?.Month == month.Month ? current.Reason : null,
+        };
+    }
+
+    private async Task<IReadOnlyList<ValidationError>> SaveBudgetAsync(MonthlyBudgetInput submitted)
+    {
+        var errors = await BudgetService.SaveMonthlyBudgetAsync(submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            budgetInput = null;
+            await LoadAsync(submitted.Month);
+            StateHasChanged();
+        }
+
+        return errors;
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

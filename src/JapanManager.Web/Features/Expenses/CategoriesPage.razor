@@ -1,0 +1,155 @@
+@page "/money/categories"
+@implements IDisposable
+@inject CategoryService CategoryService
+
+<PageTitle>Expense categories</PageTitle>
+
+<h1>Expense categories</h1>
+<p><a href="money/expenses">Expenses</a> · <a href="settings">Settings</a></p>
+
+<div class="col-lg-6">
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <ul class="list-group mb-3">
+        @for (var i = 0; i < categories.Count; i++)
+        {
+            var category = categories[i];
+            var first = i == 0;
+            var last = i == categories.Count - 1;
+
+            <li @key="category.Id" class="list-group-item">
+                @if (renamingId == category.Id)
+                {
+                    <form class="input-group" @onsubmit="RenameAsync">
+                        <input class="form-control" aria-label="Category name" @bind="renamedName"/>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => renamingId = null">
+                            Cancel
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="text-break" style="min-width: 0">
+                            <div>@category.Name</div>
+                            <label class="form-check small mb-0">
+                                <input type="checkbox" class="form-check-input" checked="@category.CountsTowardDaily"
+                                       @onchange="args => SetCountsTowardDailyAsync(category.Id, args.Value is true)"/>
+                                Counts toward daily spending
+                            </label>
+                        </div>
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@first"
+                                    aria-label="@($"Move {category.Name} up")" @onclick="() => MoveAsync(category.Id, -1)">
+                                ↑
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@last"
+                                    aria-label="@($"Move {category.Name} down")" @onclick="() => MoveAsync(category.Id, 1)">
+                                ↓
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => StartRename(category)">
+                                Rename
+                            </button>
+                            <button type="button" class="btn btn-outline-danger" @onclick="() => DeleteAsync(category.Id)">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+
+    <form class="input-group" @onsubmit="AddAsync">
+        <input class="form-control" aria-label="New category name" placeholder="New category" @bind="newName"/>
+        <label class="input-group-text gap-2">
+            <input type="checkbox" class="form-check-input mt-0" @bind="newCountsTowardDaily"/>
+            Daily
+        </label>
+        <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+</div>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<Category> categories = [];
+    private string newName = "";
+    private bool newCountsTowardDaily;
+    private string renamedName = "";
+    private Guid? renamingId;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => categories = await CategoryService.GetAllAsync(cancellation.Token);
+
+    private async Task AddAsync()
+    {
+        var errors = await CategoryService.AddAsync(newName, newCountsTowardDaily, cancellation.Token);
+        if (Show(errors))
+        {
+            newName = "";
+            newCountsTowardDaily = false;
+            await LoadAsync();
+        }
+    }
+
+    private void StartRename(Category category)
+    {
+        renamingId = category.Id;
+        renamedName = category.Name;
+        error = null;
+    }
+
+    private async Task RenameAsync()
+    {
+        if (renamingId is not { } id)
+        {
+            return;
+        }
+
+        if (Show(await CategoryService.RenameAsync(id, renamedName, cancellation.Token)))
+        {
+            renamingId = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task SetCountsTowardDailyAsync(Guid id, bool countsTowardDaily)
+    {
+        error = null;
+        await CategoryService.SetCountsTowardDailyAsync(id, countsTowardDaily, cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task MoveAsync(Guid id, int offset)
+    {
+        error = null;
+        await CategoryService.MoveAsync(id, offset, cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        if (Show(await CategoryService.DeleteAsync(id, cancellation.Token)))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private bool Show(IReadOnlyList<ValidationError> errors)
+    {
+        error = errors.Count == 0 ? null : errors[0].Message;
+        return errors.Count == 0;
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

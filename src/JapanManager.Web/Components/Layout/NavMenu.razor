@@ -1,0 +1,70 @@
+﻿<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">JapanManager</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" aria-label="Navigation menu" class="navbar-toggler"/>
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="nav flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Dashboard
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="tasks">
+                <span class="bi bi-check2-square-nav-menu" aria-hidden="true"></span> Tasks
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="money" Match="NavLinkMatch.All">
+                <span class="bi bi-wallet-nav-menu" aria-hidden="true"></span> Money
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="money/daily">
+                <span class="bi bi-bar-chart-nav-menu" aria-hidden="true"></span> Daily
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="money/expenses">
+                <span class="bi bi-credit-card-nav-menu" aria-hidden="true"></span> Expenses
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="money/savings">
+                <span class="bi bi-graph-up-nav-menu" aria-hidden="true"></span> Savings
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="documents">
+                <span class="bi bi-file-earmark-nav-menu" aria-hidden="true"></span> Documents
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="study">
+                <span class="bi bi-book-nav-menu" aria-hidden="true"></span> Study
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="work">
+                <span class="bi bi-briefcase-nav-menu" aria-hidden="true"></span> Work
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="settings">
+                <span class="bi bi-gear-fill-nav-menu" aria-hidden="true"></span> Settings
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <form action="account/logout" method="post">
+                <AntiforgeryToken/>
+                <button type="submit" class="nav-link">
+                    <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Log out
+                </button>
+            </form>
+        </div>
+    </nav>
+</div>

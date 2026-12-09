@@ -1,0 +1,94 @@
+@using System.Globalization
+
+@* Points are ordered by date. The size is in SVG units, which scale with the available width. *@
+<svg class="line-chart" viewBox="0 0 @Width @Height" role="group" aria-label="@Title">
+    <g aria-hidden="true">
+        @if (highest > 0)
+        {
+            <g>
+                <line class="grid" x1="0" x2="@Width" y1="@PlotTop" y2="@PlotTop"/>
+                <text class="tick" x="@Width" y="@(PlotTop - 4)" text-anchor="end">@Format(highest)</text>
+            </g>
+        }
+        <line class="baseline" x1="0" x2="@Width" y1="@Svg(Y(0))" y2="@Svg(Y(0))"/>
+        @if (lowest < 0)
+        {
+            <g>
+                <text class="tick" x="@Width" y="@(PlotBottom - 4)" text-anchor="end">@Format(lowest)</text>
+            </g>
+        }
+        @if (Points.Count > 0)
+        {
+            <g>
+                <polyline class="line" points="@Line()"/>
+                <text class="tick" x="0" y="@(Height - 4)">@FormatDate(Points[0].Date)</text>
+            </g>
+        }
+        @if (Points.Count > 1)
+        {
+            <g>
+                <text class="tick" x="@Width" y="@(Height - 4)" text-anchor="end">@FormatDate(Points[^1].Date)</text>
+            </g>
+        }
+    </g>
+
+    @foreach (var point in Points)
+    {
+        var description = $"{point.Name}: {Format(point.Value)}";
+        var x = Svg(X(point.Date));
+        var y = Svg(Y(point.Value));
+
+        <g class="point" role="img" aria-label="@description">
+            <circle class="target" cx="@x" cy="@y" r="9"/>
+            <circle class="dot" cx="@x" cy="@y" r="3"/>
+            <text class="value" x="0" y="12">@description</text>
+        </g>
+    }
+</svg>
+
+@code {
+    private const int Width = 360;
+    private const int Height = 190;
+    private const int PlotTop = 34;
+    private const int PlotBottom = 168;
+    private const int Side = 4;
+
+    private decimal highest;
+    private decimal lowest;
+
+    [Parameter, EditorRequired]
+    public required string Title { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<LineChartPoint> Points { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Func<decimal, string> Format { get; set; }
+
+    // The axis always includes zero, so that the height of the line isn't misleading.
+    protected override void OnParametersSet()
+    {
+        highest = Points.Select(point => point.Value).Append(0m).Max();
+        lowest = Points.Select(point => point.Value).Append(0m).Min();
+    }
+
+    private static string Svg(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string FormatDate(DateOnly date) => date.ToString("MMM yyyy", CultureInfo.InvariantCulture);
+
+    private decimal X(DateOnly date)
+    {
+        var days = Points[^1].Date.DayNumber - Points[0].Date.DayNumber;
+        return days == 0
+            ? Width / 2m
+            : Side + (date.DayNumber - Points[0].Date.DayNumber) * (Width - 2m * Side) / days;
+    }
+
+    private decimal Y(decimal value) =>
+        highest == lowest
+            ? PlotBottom
+            : PlotBottom - (value - lowest) / (highest - lowest) * (PlotBottom - PlotTop);
+
+    private string Line() =>
+        string.Join(' ', Points.Select(point => $"{Svg(X(point.Date))},{Svg(Y(point.Value))}"));
+}

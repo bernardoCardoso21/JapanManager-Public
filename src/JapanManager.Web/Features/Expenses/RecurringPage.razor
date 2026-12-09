@@ -1,0 +1,178 @@
+@page "/money/recurring"
+@using System.Globalization
+@implements IDisposable
+@inject RecurringExpenseService RecurringExpenseService
+@inject CategoryService CategoryService
+
+<PageTitle>Recurring expenses</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Recurring expenses</h1>
+    <button type="button" class="btn btn-primary" @onclick="StartAddAsync">Add recurring expense</button>
+</div>
+<p><a href="money/expenses">Expenses</a></p>
+<p class="text-body-secondary">Planned expenses are created for this month and next month.</p>
+
+@if (editing is not null && isNew)
+{
+    <RecurringRuleForm @key="editing.Id" Model="editing" Categories="categories" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+}
+
+@if (items is not null)
+{
+    @if (items.Count == 0)
+    {
+        <p class="text-body-secondary">
+            @(categories.Count == 0 ? "Add a category before adding recurring expenses." : "No recurring expenses yet.")
+        </p>
+    }
+
+    <ul class="list-group mb-4">
+        @foreach (var item in items)
+        {
+            var rule = item.Rule;
+
+            <li @key="rule.Id" class="list-group-item">
+                @if (editing is not null && !isNew && editing.Id == rule.Id)
+                {
+                    <RecurringRuleForm Model="editing" Categories="categories" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-between gap-3">
+                        <div class="text-break" style="min-width: 0">
+                            <div>@rule.Description</div>
+                            <div class="d-flex flex-wrap align-items-center column-gap-2 small">
+                                @if (!rule.Active)
+                                {
+                                    <span class="badge text-bg-secondary">Paused</span>
+                                }
+                                else if (item.NextDate is { } nextDate)
+                                {
+                                    <span>Next: @Format(nextDate)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-secondary">Ended</span>
+                                }
+                                <span>Day @rule.DayOfMonth</span>
+                                <span>@item.CategoryName</span>
+                                <span class="text-body-secondary">@rule.Bucket</span>
+                                @if (rule.PaymentMethod is { } method)
+                                {
+                                    <span class="text-body-secondary">@method.Label()</span>
+                                }
+                                <span class="text-body-secondary">
+                                    From @Format(rule.StartDate)@(rule.EndDate is { } endDate ? $" to {Format(endDate)}" : "")
+                                </span>
+                            </div>
+                        </div>
+                        <div class="fw-semibold text-nowrap">@rule.Amount</div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-3">
+                        @if (deletingId == rule.Id)
+                        {
+                            <span class="small align-self-center">Delete this rule? Its existing expenses are kept.</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(rule.Id)">
+                                Delete
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => deletingId = null">
+                                Keep
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => StartEditAsync(rule.Id)">
+                                Edit
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    @onclick="() => SetActiveAsync(rule.Id, !rule.Active)">
+                                @(rule.Active ? "Pause" : "Resume")
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm p-0 link-danger"
+                                    @onclick="() => deletingId = rule.Id">
+                                Delete
+                            </button>
+                        }
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<Category> categories = [];
+    private IReadOnlyList<RecurringRuleItem>? items;
+    private RecurringRuleInput? editing;
+    private bool isNew;
+    private Guid? deletingId;
+
+    [CascadingParameter(Name = "DisplayCurrency")]
+    public Currency DisplayCurrency { get; set; }
+
+    // Set by the "Recurring" badge in the expense list, to open that rule.
+    [SupplyParameterFromQuery(Name = "rule")]
+    public Guid? RuleId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await CategoryService.GetAllAsync(cancellation.Token);
+        await LoadAsync();
+
+        if (RuleId is { } id)
+        {
+            await StartEditAsync(id);
+        }
+    }
+
+    private static string Format(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
+    private async Task LoadAsync()
+    {
+        await RecurringExpenseService.GenerateAsync(cancellation.Token);
+        items = await RecurringExpenseService.GetListAsync(cancellation.Token);
+    }
+
+    private async Task StartAddAsync()
+    {
+        editing = await RecurringExpenseService.CreateInputAsync(cancellation.Token);
+        editing.Currency = DisplayCurrency;
+        isNew = true;
+    }
+
+    private async Task StartEditAsync(Guid id)
+    {
+        editing = await RecurringExpenseService.FindAsync(id, cancellation.Token);
+        isNew = false;
+    }
+
+    private void CloseForm() => editing = null;
+
+    private async Task CloseFormAsync()
+    {
+        editing = null;
+        await LoadAsync();
+    }
+
+    private async Task SetActiveAsync(Guid id, bool active)
+    {
+        await RecurringExpenseService.SetActiveAsync(id, active, cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await RecurringExpenseService.DeleteAsync(id, cancellation.Token);
+        deletingId = null;
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

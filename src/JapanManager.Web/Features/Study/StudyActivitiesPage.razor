@@ -1,0 +1,135 @@
+@page "/study/activities"
+@implements IDisposable
+@inject StudyActivityService ActivityService
+
+<PageTitle>Study activity types</PageTitle>
+
+<h1>Study activity types</h1>
+<p><a href="study">Study</a> · <a href="settings">Settings</a></p>
+
+<div class="col-lg-6">
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <ul class="list-group mb-3">
+        @for (var i = 0; i < activities.Count; i++)
+        {
+            var activity = activities[i];
+            var first = i == 0;
+            var last = i == activities.Count - 1;
+
+            <li @key="activity.Id" class="list-group-item">
+                @if (renamingId == activity.Id)
+                {
+                    <form class="input-group" @onsubmit="RenameAsync">
+                        <input class="form-control" aria-label="Activity name" @bind="renamedName"/>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => renamingId = null">
+                            Cancel
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="text-break" style="min-width: 0">@activity.Name</div>
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@first"
+                                    aria-label="@($"Move {activity.Name} up")" @onclick="() => MoveAsync(activity.Id, -1)">
+                                ↑
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@last"
+                                    aria-label="@($"Move {activity.Name} down")" @onclick="() => MoveAsync(activity.Id, 1)">
+                                ↓
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => StartRename(activity)">
+                                Rename
+                            </button>
+                            <button type="button" class="btn btn-outline-danger" @onclick="() => DeleteAsync(activity.Id)">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+
+    <form class="input-group" @onsubmit="AddAsync">
+        <input class="form-control" aria-label="New activity name" placeholder="New activity" @bind="newName"/>
+        <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+    <div class="form-text">Names may be in Japanese with rōmaji, for example 読解 (dokkai).</div>
+</div>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<StudyActivity> activities = [];
+    private string newName = "";
+    private string renamedName = "";
+    private Guid? renamingId;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => activities = await ActivityService.GetAllAsync(cancellation.Token);
+
+    private async Task AddAsync()
+    {
+        if (Show(await ActivityService.AddAsync(newName, cancellation.Token)))
+        {
+            newName = "";
+            await LoadAsync();
+        }
+    }
+
+    private void StartRename(StudyActivity activity)
+    {
+        renamingId = activity.Id;
+        renamedName = activity.Name;
+        error = null;
+    }
+
+    private async Task RenameAsync()
+    {
+        if (renamingId is not { } id)
+        {
+            return;
+        }
+
+        if (Show(await ActivityService.RenameAsync(id, renamedName, cancellation.Token)))
+        {
+            renamingId = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task MoveAsync(Guid id, int offset)
+    {
+        error = null;
+        await ActivityService.MoveAsync(id, offset, cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        if (Show(await ActivityService.DeleteAsync(id, cancellation.Token)))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private bool Show(IReadOnlyList<ValidationError> errors)
+    {
+        error = errors.Count == 0 ? null : errors[0].Message;
+        return errors.Count == 0;
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

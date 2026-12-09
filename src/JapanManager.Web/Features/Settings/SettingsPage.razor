@@ -1,0 +1,306 @@
+@page "/settings"
+@using System.Globalization
+@using JapanManager.Web.Features.WorkHours
+@implements IDisposable
+@inject SettingsService SettingsService
+@inject UserClock UserClock
+@inject ExchangeRateService ExchangeRateService
+
+<PageTitle>Settings</PageTitle>
+
+<h1>Settings</h1>
+<p><a href="money/categories">Expense categories</a> · <a href="study/activities">Study activity types</a></p>
+
+@if (settings is not null && editContext is not null)
+{
+    <EditForm EditContext="editContext" OnSubmit="SaveAsync" class="col-lg-6">
+        <fieldset class="mb-4">
+            <legend>Time</legend>
+
+            <div class="mb-3">
+                <label for="time-zone" class="form-label">Time zone</label>
+                <InputSelect id="time-zone" class="form-select" @bind-Value="settings.TimeZoneId">
+                    @foreach (var timeZoneId in SettingsService.TimeZoneIds)
+                    {
+                        <option value="@timeZoneId">@timeZoneId</option>
+                    }
+                </InputSelect>
+                <div class="form-text">Today: @today.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture)</div>
+                <ValidationMessage For="() => settings.TimeZoneId"/>
+            </div>
+        </fieldset>
+
+        <fieldset class="mb-4">
+            <legend>Exchange rates</legend>
+
+            <div class="mb-3">
+                <div>Latest live rate</div>
+                @if (latestRate is null)
+                {
+                    <div>None stored yet. The planning rate is used until one is fetched.</div>
+                }
+                else
+                {
+                    <div>
+                        <strong>€1 = ¥@latestRate.EurJpy.ToString("0.00##", CultureInfo.InvariantCulture)</strong>
+                        on @latestRate.Date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)
+                    </div>
+                }
+                <div class="form-text">European Central Bank reference rate, updated daily except on weekends and some holidays.</div>
+            </div>
+
+            <div class="mb-3 form-check">
+                <InputCheckbox id="use-live-rates" class="form-check-input" @bind-Value="settings.UseLiveRates"/>
+                <label for="use-live-rates" class="form-check-label">Use live rates</label>
+                <div class="form-text">When off, every conversion uses the planning rate.</div>
+            </div>
+
+            <div class="mb-3">
+                <label for="planning-rate" class="form-label">Planning rate</label>
+                <div class="input-group">
+                    <span class="input-group-text">€1 = ¥</span>
+                    <InputNumber id="planning-rate" class="form-control" step="any"
+                                 @bind-Value="settings.PlanningRateEurJpy"
+                                 ParsingErrorMessage="The planning rate must be a number."/>
+                </div>
+                <div class="form-text">A fixed rate for budget planning. It isn't the live exchange rate.</div>
+                <ValidationMessage For="() => settings.PlanningRateEurJpy"/>
+            </div>
+        </fieldset>
+
+        <fieldset class="mb-4">
+            <legend>Key dates</legend>
+
+            <div class="mb-3">
+                <label for="departure-date" class="form-label">Departure</label>
+                <InputDate id="departure-date" class="form-control" @bind-Value="settings.DepartureDate"/>
+                <ValidationMessage For="() => settings.DepartureDate"/>
+            </div>
+
+            <div class="mb-3">
+                <label for="class-start-date" class="form-label">Class start</label>
+                <InputDate id="class-start-date" class="form-control" @bind-Value="settings.ClassStartDate"/>
+                <ValidationMessage For="() => settings.ClassStartDate"/>
+            </div>
+
+            <div class="mb-3">
+                <label for="course-end-date" class="form-label">Course end</label>
+                <InputDate id="course-end-date" class="form-control" @bind-Value="settings.CourseEndDate"/>
+                <ValidationMessage For="() => settings.CourseEndDate"/>
+            </div>
+        </fieldset>
+
+        <fieldset class="mb-4">
+            <legend>Study</legend>
+
+            <div class="mb-3">
+                <label for="weekly-study-goal" class="form-label">Weekly goal</label>
+                <div class="input-group">
+                    <InputNumber id="weekly-study-goal" class="form-control" inputmode="numeric"
+                                 @bind-Value="settings.WeeklyStudyGoalMinutes"
+                                 ParsingErrorMessage="The weekly goal must be a whole number of minutes."/>
+                    <span class="input-group-text">minutes per week</span>
+                </div>
+                <div class="form-text">Leave empty for no goal. Weeks run from Monday to Sunday.</div>
+                <ValidationMessage For="() => settings.WeeklyStudyGoalMinutes"/>
+            </div>
+        </fieldset>
+
+        <fieldset class="mb-4">
+            <legend>Work hours</legend>
+            <p class="small">@WorkLabels.Disclaimer</p>
+
+            <div class="mb-3">
+                <label for="term-weekly-limit" class="form-label">Weekly limit during term</label>
+                <div class="input-group">
+                    <InputNumber id="term-weekly-limit" class="form-control" inputmode="numeric"
+                                 @bind-Value="settings.TermWeeklyHourLimit"
+                                 ParsingErrorMessage="The limit must be a whole number of hours."/>
+                    <span class="input-group-text">hours per week</span>
+                </div>
+                <ValidationMessage For="() => settings.TermWeeklyHourLimit"/>
+            </div>
+
+            <div class="mb-3">
+                <label for="break-weekly-limit" class="form-label">Weekly limit during school breaks</label>
+                <div class="input-group">
+                    <InputNumber id="break-weekly-limit" class="form-control" inputmode="numeric"
+                                 @bind-Value="settings.BreakWeeklyHourLimit"
+                                 ParsingErrorMessage="The limit must be a whole number of hours."/>
+                    <span class="input-group-text">hours per week</span>
+                </div>
+                <div class="form-text">Applies only to weeks that are fully inside school breaks.</div>
+                <ValidationMessage For="() => settings.BreakWeeklyHourLimit"/>
+            </div>
+
+            <div class="mb-3">
+                <label for="break-daily-limit" class="form-label">Daily limit during school breaks</label>
+                <div class="input-group">
+                    <InputNumber id="break-daily-limit" class="form-control" inputmode="numeric"
+                                 @bind-Value="settings.BreakDailyHourLimit"
+                                 ParsingErrorMessage="The limit must be a whole number of hours."/>
+                    <span class="input-group-text">hours per day</span>
+                </div>
+                <ValidationMessage For="() => settings.BreakDailyHourLimit"/>
+            </div>
+
+            <div class="mb-3">
+                <label for="income-tax-threshold" class="form-label">Income tax threshold</label>
+                <div class="input-group">
+                    <span class="input-group-text">¥</span>
+                    <InputNumber id="income-tax-threshold" class="form-control" inputmode="numeric"
+                                 @bind-Value="incomeTaxThreshold"
+                                 ParsingErrorMessage="The threshold must be a whole number of yen."/>
+                    <span class="input-group-text">per year</span>
+                </div>
+                <div class="form-text">Leave empty to hide the marker. The rules change, so check the current amount.</div>
+                <ValidationMessage For="() => incomeTaxThreshold"/>
+            </div>
+        </fieldset>
+
+        <button type="submit" class="btn btn-primary">Save</button>
+
+        @if (saved)
+        {
+            <div class="alert alert-success mt-3" role="status">Settings saved.</div>
+        }
+    </EditForm>
+
+    <BreakPeriodsEditor/>
+
+    <fieldset class="col-lg-6 mt-4 mb-4">
+        <legend>Export</legend>
+        <p class="small">
+            The files contain personal financial data. Store them somewhere safe and don't share them.
+        </p>
+
+        <div class="mb-3">
+            <a class="btn btn-outline-primary" href="export/json" download data-enhance-nav="false">Download everything (JSON)</a>
+            <div class="form-text">A full backup of all data. It can't be imported back; restore from a database backup instead.</div>
+        </div>
+
+        <div class="mb-3">
+            <div class="row g-2 mb-2">
+                <div class="col">
+                    <label for="export-from" class="form-label">From</label>
+                    <input id="export-from" type="date" class="form-control" @bind="exportFrom"/>
+                </div>
+                <div class="col">
+                    <label for="export-to" class="form-label">To</label>
+                    <input id="export-to" type="date" class="form-control" @bind="exportTo"/>
+                </div>
+            </div>
+            <a class="btn btn-outline-primary @(ExportRangeValid ? "" : "disabled")" href="@ExpensesCsvUrl" download data-enhance-nav="false"
+               aria-disabled="@(!ExportRangeValid)">Download expenses (CSV)</a>
+            <div class="form-text">
+                @if (ExportRangeValid)
+                {
+                    <text>Leave the dates empty to export all expenses. Skipped entries are left out.</text>
+                }
+                else
+                {
+                    <text>The start date must not be after the end date.</text>
+                }
+            </div>
+        </div>
+    </fieldset>
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private AppSettings? settings;
+    private ExchangeRate? latestRate;
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+    private DateOnly today;
+    private decimal? incomeTaxThreshold;
+    private bool saved;
+    private DateOnly? exportFrom;
+    private DateOnly? exportTo;
+
+    private bool ExportRangeValid => !(exportFrom > exportTo);
+
+    private string ExpensesCsvUrl
+    {
+        get
+        {
+            var query = new List<string>();
+            if (exportFrom is { } from)
+            {
+                query.Add($"from={from:yyyy-MM-dd}");
+            }
+
+            if (exportTo is { } to)
+            {
+                query.Add($"to={to:yyyy-MM-dd}");
+            }
+
+            return query.Count == 0 ? "export/expenses.csv" : $"export/expenses.csv?{string.Join('&', query)}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        settings = await SettingsService.GetAsync(cancellation.Token);
+        today = await UserClock.GetTodayAsync(cancellation.Token);
+        latestRate = await ExchangeRateService.GetLatestAsync(cancellation.Token);
+        incomeTaxThreshold = settings.IncomeTaxThreshold?.Amount;
+
+        editContext = new EditContext(settings);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) =>
+        {
+            messages.Clear(args.FieldIdentifier);
+            saved = false;
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (settings is null || editContext is null || messages is null)
+        {
+            return;
+        }
+
+        saved = false;
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        var thresholdField = FieldIdentifier.Create(() => incomeTaxThreshold);
+        var errors = SettingsService.ValidateIncomeTaxThreshold(incomeTaxThreshold);
+        if (errors.Count == 0)
+        {
+            settings.IncomeTaxThreshold = incomeTaxThreshold is { } amount ? new Money(amount, Currency.JPY) : null;
+            errors = await SettingsService.SaveAsync(settings, cancellation.Token);
+        }
+        else
+        {
+            errors = [.. errors, .. SettingsService.Validate(settings)];
+        }
+
+        foreach (var error in errors)
+        {
+            var field = error.Field == nameof(AppSettings.IncomeTaxThreshold) ? thresholdField : editContext.Field(error.Field);
+            messages.Add(field, error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+
+        if (errors.Count == 0)
+        {
+            today = await UserClock.GetTodayAsync(cancellation.Token);
+            saved = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

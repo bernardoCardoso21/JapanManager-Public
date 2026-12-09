@@ -1,0 +1,93 @@
+@implements IDisposable
+@inject BreakPeriodService BreakPeriodService
+
+<section class="col-lg-6 mb-4" aria-labelledby="breaks-heading">
+    <h2 id="breaks-heading" class="h5">School breaks</h2>
+    <p class="small">
+        A week gets the break limit only when every day of it is in a break. On break days the daily limit applies.
+        Back-to-back breaks count as one.
+    </p>
+
+    @if (periods.Count > 0)
+    {
+        <ul class="list-group mb-3">
+            @foreach (var period in periods)
+            {
+                <li @key="period.Id" class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="text-break" style="min-width: 0">
+                        <strong>@period.Name</strong>
+                        <div class="small">@WorkLabels.Date(period.StartDate) to @WorkLabels.Date(period.EndDate)</div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger"
+                            aria-label="@($"Delete {period.Name}")" @onclick="() => DeleteAsync(period.Id)">
+                        Delete
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+
+    <form class="card card-body" @onsubmit="AddAsync">
+        <div class="row g-2 mb-2">
+            <div class="col-12">
+                <label for="break-name" class="form-label">Name</label>
+                <input id="break-name" class="form-control" autocomplete="off" placeholder="Summer break"
+                       @bind="input.Name"/>
+                @Message(nameof(BreakPeriodInput.Name))
+            </div>
+            <div class="col-6">
+                <label for="break-start" class="form-label">First day</label>
+                <input id="break-start" type="date" class="form-control" @bind="input.StartDate"/>
+                @Message(nameof(BreakPeriodInput.StartDate))
+            </div>
+            <div class="col-6">
+                <label for="break-end" class="form-label">Last day</label>
+                <input id="break-end" type="date" class="form-control" @bind="input.EndDate"/>
+                @Message(nameof(BreakPeriodInput.EndDate))
+            </div>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-outline-primary">Add break</button>
+        </div>
+    </form>
+</section>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<BreakPeriod> periods = [];
+    private IReadOnlyList<ValidationError> errors = [];
+    private BreakPeriodInput input = new();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private RenderFragment Message(string field) => @<text>
+        @foreach (var message in errors.Where(candidate => candidate.Field == field))
+        {
+            <div class="validation-message">@message.Message</div>
+        }
+    </text>;
+
+    private async Task LoadAsync() => periods = await BreakPeriodService.GetAllAsync(cancellation.Token);
+
+    private async Task AddAsync()
+    {
+        errors = await BreakPeriodService.AddAsync(input, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            input = new BreakPeriodInput();
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await BreakPeriodService.DeleteAsync(id, cancellation.Token);
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

@@ -1,0 +1,68 @@
+﻿@using JapanManager.Web.Features.Auth
+@using JapanManager.Web.Features.Settings
+@using JapanManager.Web.Services
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SettingsService SettingsService
+
+<SignedOutRedirect/>
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu/>
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            @if (displayCurrency is not null)
+            {
+                <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Display currency">
+                    @foreach (var currency in Enum.GetValues<Currency>())
+                    {
+                        var selected = currency == displayCurrency;
+                        <button type="button" class="btn @(selected ? "btn-primary" : "btn-outline-primary")"
+                                aria-pressed="@(selected ? "true" : "false")"
+                                @onclick="() => SelectCurrencyAsync(currency)">
+                            @currency
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <article class="content px-4">
+            @if (displayCurrency is { } current)
+            {
+                <CascadingValue Value="current" Name="DisplayCurrency">
+                    @Body
+                </CascadingValue>
+            }
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private Currency? displayCurrency;
+
+    protected override async Task OnInitializedAsync() =>
+        displayCurrency = (await SettingsService.GetAsync(cancellation.Token)).DisplayCurrency;
+
+    private async Task SelectCurrencyAsync(Currency currency)
+    {
+        await SettingsService.SaveDisplayCurrencyAsync(currency, cancellation.Token);
+        displayCurrency = currency;
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

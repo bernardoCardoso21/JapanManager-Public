@@ -1,0 +1,217 @@
+@page "/documents"
+@using System.Globalization
+@implements IDisposable
+@inject DocumentService DocumentService
+
+<PageTitle>Documents</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Documents</h1>
+    <button type="button" class="btn btn-primary" @onclick="StartAdd">Add document</button>
+</div>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-12 col-sm-4 col-lg-3">
+        <label for="status-filter" class="form-label">Status</label>
+        <select id="status-filter" class="form-select" @bind="statusFilter" @bind:after="LoadAsync">
+            <option value="">All</option>
+            @foreach (var status in Enum.GetValues<DocumentStatus>())
+            {
+                <option value="@status">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-12 col-sm-8">
+        <div class="form-check mb-2">
+            <input id="expiring-filter" type="checkbox" class="form-check-input"
+                   @bind="expiringOnly" @bind:after="LoadAsync"/>
+            <label for="expiring-filter" class="form-check-label">
+                Expiring within @DocumentService.NoticeDays days or past expiry
+            </label>
+        </div>
+    </div>
+</div>
+
+@if (editing is not null && isNew)
+{
+    <DocumentForm @key="editing.Id" Model="editing" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+}
+
+@if (groups is not null)
+{
+    @if (groups.Count == 0)
+    {
+        <p class="text-body-secondary">
+            @(statusFilter is null && !expiringOnly ? "No documents yet." : "No documents match these filters.")
+        </p>
+    }
+
+    @foreach (var group in groups)
+    {
+        <section @key="group.Category" class="mb-4">
+            <h2 class="h5">@group.Category.Label()</h2>
+
+            <ul class="list-group">
+                @foreach (var item in group.Documents)
+                {
+                    var document = item.Document;
+
+                    <li @key="document.Id" class="list-group-item">
+                        @if (editing is not null && !isNew && editing.Id == document.Id)
+                        {
+                            <DocumentForm Model="editing" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                <div class="text-break flex-grow-1" style="min-width: 0; flex-basis: 12rem">
+                                    <div>@document.Name</div>
+
+                                    <div class="d-flex flex-wrap align-items-center column-gap-2 small">
+                                        @if (item.IsExpired)
+                                        {
+                                            <span class="badge text-bg-danger">Expired</span>
+                                        }
+                                        else if (item.Level == ExpiryLevel.Urgent)
+                                        {
+                                            <span class="badge text-bg-danger">Urgent</span>
+                                        }
+                                        else if (item.Level == ExpiryLevel.Notice)
+                                        {
+                                            <span class="badge text-bg-warning">Expiring</span>
+                                        }
+
+                                        @if (document.IssueDate is { } issued)
+                                        {
+                                            <span>Issued @FormatDate(issued)</span>
+                                        }
+
+                                        @if (document.ExpiryDate is { } expiry)
+                                        {
+                                            <span>Expires @FormatDate(expiry)</span>
+                                        }
+                                    </div>
+
+                                    @if (WebLink.IsWebLink(document.Location))
+                                    {
+                                        <a class="small" href="@document.Location" target="_blank"
+                                           rel="noopener noreferrer">
+                                            Open location
+                                        </a>
+                                    }
+                                    else if (document.Location is not null)
+                                    {
+                                        <div class="small">Location: @document.Location</div>
+                                    }
+
+                                    @if (document.Notes is not null)
+                                    {
+                                        <div class="small text-body-secondary" style="white-space: pre-line">@document.Notes</div>
+                                    }
+                                </div>
+
+                                <select class="form-select form-select-sm w-auto" value="@document.Status"
+                                        aria-label="@($"Status: {document.Name}")"
+                                        @onchange="args => SetStatusAsync(document.Id, args.Value)">
+                                    @foreach (var status in Enum.GetValues<DocumentStatus>())
+                                    {
+                                        <option value="@status">@status</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-3">
+                                @if (deletingId == document.Id)
+                                {
+                                    <span class="small align-self-center">Delete this document?</span>
+                                    <button type="button" class="btn btn-sm btn-danger"
+                                            @onclick="() => DeleteAsync(document.Id)">
+                                        Delete
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            @onclick="() => deletingId = null">
+                                        Keep
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0"
+                                            aria-label="@($"Edit: {document.Name}")"
+                                            @onclick="() => StartEditAsync(document.Id)">
+                                        Edit
+                                    </button>
+                                    <button type="button" class="btn btn-link btn-sm p-0 link-danger"
+                                            aria-label="@($"Delete: {document.Name}")"
+                                            @onclick="() => deletingId = document.Id">
+                                        Delete
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<DocumentGroup>? groups;
+    private DocumentStatus? statusFilter;
+    private bool expiringOnly;
+    private Document? editing;
+    private bool isNew;
+    private Guid? deletingId;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() =>
+        groups = await DocumentService.GetGroupsAsync(
+            new DocumentFilter(statusFilter, expiringOnly),
+            cancellation.Token);
+
+    private static string FormatDate(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
+    private void StartAdd()
+    {
+        editing = new Document();
+        isNew = true;
+    }
+
+    private async Task StartEditAsync(Guid id)
+    {
+        editing = await DocumentService.FindAsync(id, cancellation.Token);
+        isNew = false;
+    }
+
+    private void CloseForm() => editing = null;
+
+    private async Task CloseFormAsync()
+    {
+        editing = null;
+        await LoadAsync();
+    }
+
+    private async Task SetStatusAsync(Guid id, object? value)
+    {
+        if (Enum.TryParse<DocumentStatus>(value?.ToString(), out var status))
+        {
+            await DocumentService.SetStatusAsync(id, status, cancellation.Token);
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await DocumentService.DeleteAsync(id, cancellation.Token);
+        deletingId = null;
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

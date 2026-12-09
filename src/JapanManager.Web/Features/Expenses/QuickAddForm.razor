@@ -1,0 +1,167 @@
+@implements IDisposable
+@inject DailyService DailyService
+
+<EditForm EditContext="editContext" OnSubmit="SaveAsync" class="card card-body mb-3">
+    <div class="mb-3">
+        <label for="quick-amount" class="form-label">Amount</label>
+        <div class="input-group input-group-lg">
+            <InputNumber @ref="amountInput" id="quick-amount" class="form-control" step="any" autocomplete="off"
+                         inputmode="@(Model.Currency == Currency.JPY ? "numeric" : "decimal")"
+                         @bind-Value="Model.Amount" ParsingErrorMessage="Enter a valid amount."/>
+            <InputSelect class="form-select flex-grow-0 w-auto" aria-label="Currency" @bind-Value="Model.Currency">
+                @foreach (var currency in Enum.GetValues<Currency>())
+                {
+                    <option value="@currency">@currency</option>
+                }
+            </InputSelect>
+        </div>
+        <ValidationMessage For="() => Model.Amount"/>
+    </div>
+
+    <div class="mb-3">
+        <div class="row g-2" role="group" aria-label="Category">
+            @foreach (var category in Categories)
+            {
+                var selected = category.Id == Model.CategoryId;
+                <div @key="category.Id" class="col-6 col-md-4">
+                    <button type="button"
+                            class="btn btn-lg w-100 h-100 text-break @(selected ? "btn-primary" : "btn-outline-primary")"
+                            aria-pressed="@(selected ? "true" : "false")" @onclick="() => SelectCategory(category)">
+                        @category.Name
+                    </button>
+                </div>
+            }
+        </div>
+        <ValidationMessage For="() => Model.CategoryId"/>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6">
+            <label for="quick-note" class="form-label">Note (optional)</label>
+            <InputText id="quick-note" class="form-control" autocomplete="off" @bind-Value="Model.Note"/>
+        </div>
+        <div class="col-6">
+            <label for="quick-method" class="form-label">Paid with</label>
+            <InputSelect id="quick-method" class="form-select" @bind-Value="Model.PaymentMethod">
+                @foreach (var method in Enum.GetValues<PaymentMethod>())
+                {
+                    <option value="@method">@method.Label()</option>
+                }
+            </InputSelect>
+        </div>
+        @if (Model.PaymentMethod == PaymentMethod.IcCard)
+        {
+            <div class="form-text">@ExpenseLabels.IcCardHint</div>
+        }
+    </div>
+
+    <button type="submit" class="btn btn-lg btn-primary">Save</button>
+    <div class="small mt-2" role="status">@savedMessage</div>
+</EditForm>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+    private InputNumber<decimal?>? amountInput;
+    private string? savedMessage;
+    private bool saving;
+    private bool focusAmount;
+
+    [Parameter, EditorRequired]
+    public required QuickAddInput Model { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<Category> Categories { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) =>
+        {
+            messages.Clear(args.FieldIdentifier);
+            savedMessage = null;
+        };
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusAmount && amountInput?.Element is { } element)
+        {
+            focusAmount = false;
+            await element.FocusAsync();
+        }
+    }
+
+    private void SelectCategory(Category category)
+    {
+        Model.CategoryId = category.Id;
+        editContext?.NotifyFieldChanged(editContext.Field(nameof(QuickAddInput.CategoryId)));
+    }
+
+    private async Task SaveAsync()
+    {
+        // The second tap of a double tap arrives either during the save or right after it, when the form is empty.
+        if (editContext is null || messages is null || saving || savedMessage is not null)
+        {
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            messages.Clear();
+
+            // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+            if (!editContext.Validate())
+            {
+                return;
+            }
+
+            var errors = await DailyService.SaveAsync(Model, cancellation.Token);
+            foreach (var error in errors)
+            {
+                messages.Add(editContext.Field(error.Field), error.Message);
+            }
+
+            editContext.NotifyValidationStateChanged();
+
+            if (errors.Count == 0)
+            {
+                Reset();
+                await OnSaved.InvokeAsync();
+            }
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // Keeps the currency and payment method for the next expense.
+    private void Reset()
+    {
+        if (Model.Amount is { } amount)
+        {
+            var category = Categories.FirstOrDefault(category => category.Id == Model.CategoryId);
+            savedMessage = $"Saved {new Money(amount, Model.Currency)} for {category?.Name}.";
+        }
+
+        Model.Id = Guid.CreateVersion7();
+        Model.Amount = null;
+        Model.CategoryId = Guid.Empty;
+        Model.Note = null;
+        editContext?.MarkAsUnmodified();
+        focusAmount = true;
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

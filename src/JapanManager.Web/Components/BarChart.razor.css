@@ -1,0 +1,54 @@
+.bar-chart {
+    display: block;
+    width: 100%;
+    max-width: 40rem;
+}
+
+.target {
+    fill: transparent;
+}
+
+.bar {
+    fill: #1b6ec2;
+}
+
+.bar.highlighted {
+    fill: #0b3d73;
+}
+
+.point:hover .target {
+    fill: rgba(0, 0, 0, 0.06);
+}
+
+.grid {
+    stroke: #dee2e6;
+}
+
+.baseline {
+    stroke: #6c757d;
+}
+
+.reference {
+    stroke: #212529;
+    stroke-width: 1.5;
+    stroke-dasharray: 5 3;
+    pointer-events: none;
+}
+
+.tick, .value {
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.tick {
+    fill: #595f64;
+}
+
+.value {
+    fill: #212529;
+    visibility: hidden;
+}
+
+.point:hover .value {
+    visibility: visible;
+}

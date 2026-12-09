@@ -1,0 +1,167 @@
+@page "/work/jobs"
+@implements IDisposable
+@inject JobService JobService
+
+<PageTitle>Jobs</PageTitle>
+
+<h1>Jobs</h1>
+<p><a href="work">Work hours</a></p>
+
+<div class="col-lg-8">
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    @if (jobs.Count > 0)
+    {
+        <ul class="list-group mb-3">
+            @foreach (var job in jobs)
+            {
+                <li @key="job.Id" class="list-group-item">
+                    @if (editingId == job.Id)
+                    {
+                        <form @onsubmit="() => SaveAsync(job.Id, edited)">
+                            @Fields(edited, "edit")
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary">Save</button>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div class="text-break" style="min-width: 0">
+                                <strong>@job.Name</strong> · @job.HourlyRate per hour
+                                @if (!job.Active)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Inactive</span>
+                                }
+                            </div>
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-outline-secondary" @onclick="() => StartEdit(job)">
+                                    Edit
+                                </button>
+                                <button type="button" class="btn btn-outline-danger" @onclick="() => DeleteAsync(job.Id)">
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p class="text-body-secondary">No jobs yet.</p>
+    }
+
+    @if (editingId is null)
+    {
+        <h2 class="h5">Add a job</h2>
+        <form class="card card-body" @onsubmit="() => SaveAsync(null, added)">
+            @Fields(added, "new")
+            <div>
+                <button type="submit" class="btn btn-primary">Add</button>
+            </div>
+        </form>
+    }
+    <p class="form-text">
+        A shift keeps the rate it was logged with, so changing a rate doesn't change past pay.
+        Inactive jobs can't be chosen for new shifts but still count toward the weekly limit.
+    </p>
+</div>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<Job> jobs = [];
+    private IReadOnlyList<ValidationError> errors = [];
+    private JobInput added = new();
+    private JobInput edited = new();
+    private Guid? editingId;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private RenderFragment Fields(JobInput input, string prefix) =>
+        @<div class="row g-2 mb-2">
+            <div class="col-12 col-md-5">
+                <label for="@($"{prefix}-name")" class="form-label">Name</label>
+                <input id="@($"{prefix}-name")" class="form-control" autocomplete="off" @bind="input.Name"/>
+                @Message(nameof(JobInput.Name))
+            </div>
+            <div class="col-7 col-md-4">
+                <label for="@($"{prefix}-rate")" class="form-label">Hourly rate</label>
+                <div class="input-group">
+                    <span class="input-group-text">¥</span>
+                    <input id="@($"{prefix}-rate")" type="number" class="form-control" inputmode="numeric" step="1"
+                           @bind="input.HourlyRate"/>
+                </div>
+                @Message(nameof(JobInput.HourlyRate))
+            </div>
+            <div class="col-5 col-md-3 d-flex align-items-end">
+                <div class="form-check mb-2">
+                    <input id="@($"{prefix}-active")" type="checkbox" class="form-check-input" @bind="input.Active"/>
+                    <label for="@($"{prefix}-active")" class="form-check-label">Active</label>
+                </div>
+            </div>
+        </div>;
+
+    private RenderFragment Message(string field) => @<text>
+        @foreach (var message in errors.Where(candidate => candidate.Field == field))
+        {
+            <div class="validation-message">@message.Message</div>
+        }
+    </text>;
+
+    private async Task LoadAsync() => jobs = await JobService.GetAllAsync(cancellation.Token);
+
+    private void StartEdit(Job job)
+    {
+        editingId = job.Id;
+        edited = new JobInput { Name = job.Name, HourlyRate = job.HourlyRate.Amount, Active = job.Active };
+        errors = [];
+        error = null;
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        errors = [];
+    }
+
+    private async Task SaveAsync(Guid? id, JobInput input)
+    {
+        errors = await JobService.SaveAsync(id, input, cancellation.Token);
+        error = errors.FirstOrDefault(candidate => candidate.Field == nameof(Job.Id))?.Message;
+        if (errors.Count == 0)
+        {
+            editingId = null;
+            added = new JobInput();
+            await LoadAsync();
+        }
+        else if (error is not null)
+        {
+            editingId = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        var result = await JobService.DeleteAsync(id, cancellation.Token);
+        error = result.Count > 0 ? result[0].Message : null;
+        if (result.Count == 0)
+        {
+            await LoadAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

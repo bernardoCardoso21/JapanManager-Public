@@ -1,0 +1,172 @@
+@implements IDisposable
+@inject ExpenseService ExpenseService
+
+<EditForm EditContext="editContext" OnSubmit="SaveAsync" class="card card-body mb-3 text-body">
+    <div class="row g-3">
+        <div class="col-12">
+            <label for="expense-description" class="form-label">Description</label>
+            <InputText id="expense-description" class="form-control" @bind-Value="Model.Description"/>
+            <ValidationMessage For="() => Model.Description"/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="expense-status" class="form-label">Status</label>
+            <InputSelect id="expense-status" class="form-select" @bind-Value="Model.Status"
+                         @bind-Value:after="UpdateActualAmount">
+                <option value="@ExpenseStatus.Planned">@ExpenseStatus.Planned</option>
+                <option value="@ExpenseStatus.Paid">@ExpenseStatus.Paid</option>
+            </InputSelect>
+        </div>
+
+        <div class="col-md-4">
+            <label for="expense-date" class="form-label">@(IsPaid ? "Payment date" : "Expected date")</label>
+            <InputDate id="expense-date" class="form-control" @bind-Value="Model.Date"
+                       ParsingErrorMessage="Enter a valid date."/>
+            <ValidationMessage For="() => Model.Date"/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="expense-currency" class="form-label">Currency</label>
+            <InputSelect id="expense-currency" class="form-select" @bind-Value="Model.Currency">
+                @foreach (var currency in Enum.GetValues<Currency>())
+                {
+                    <option value="@currency">@currency</option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="col-md-6">
+            <label for="expense-planned" class="form-label">Planned amount@(IsPaid ? " (optional)" : "")</label>
+            <InputNumber id="expense-planned" class="form-control" step="any" @bind-Value="Model.PlannedAmount"
+                         ParsingErrorMessage="Enter a valid amount."/>
+            <ValidationMessage For="() => Model.PlannedAmount"/>
+        </div>
+
+        @if (IsPaid)
+        {
+            <div class="col-md-6">
+                <label for="expense-actual" class="form-label">Actual amount</label>
+                <InputNumber id="expense-actual" class="form-control" step="any" @bind-Value="Model.ActualAmount"
+                             ParsingErrorMessage="Enter a valid amount."/>
+                <ValidationMessage For="() => Model.ActualAmount"/>
+            </div>
+        }
+
+        <div class="col-md-6">
+            <label for="expense-category" class="form-label">Category</label>
+            <InputSelect id="expense-category" class="form-select" @bind-Value="Model.CategoryId">
+                <option value="@Guid.Empty">Choose a category</option>
+                @foreach (var category in Categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => Model.CategoryId"/>
+        </div>
+
+        <div class="col-md-6">
+            <label for="expense-bucket" class="form-label">Bucket</label>
+            <InputSelect id="expense-bucket" class="form-select" @bind-Value="Model.Bucket">
+                @foreach (var bucket in Enum.GetValues<ExpenseBucket>())
+                {
+                    <option value="@bucket">@bucket</option>
+                }
+            </InputSelect>
+            <div class="form-text">Relocation is for one-off move costs, Living for everyday and monthly costs.</div>
+        </div>
+
+        <div class="col-md-6">
+            <label for="expense-method" class="form-label">Payment method@(IsPaid ? "" : " (optional)")</label>
+            <InputSelect id="expense-method" class="form-select" @bind-Value="Model.PaymentMethod">
+                <option value="">Choose a method</option>
+                @foreach (var method in Enum.GetValues<PaymentMethod>())
+                {
+                    <option value="@method">@method.Label()</option>
+                }
+            </InputSelect>
+            @if (Model.PaymentMethod == PaymentMethod.IcCard)
+            {
+                <div class="form-text">@ExpenseLabels.IcCardHint</div>
+            }
+            <ValidationMessage For="() => Model.PaymentMethod"/>
+        </div>
+
+        <div class="col-12">
+            <label for="expense-notes" class="form-label">Notes</label>
+            <InputTextArea id="expense-notes" class="form-control" rows="2" @bind-Value="Model.Notes"/>
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+
+    [Parameter, EditorRequired]
+    public required ExpenseInput Model { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<Category> Categories { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private bool IsPaid => Model.Status == ExpenseStatus.Paid;
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, args) => messages.Clear(args.FieldIdentifier);
+    }
+
+    private void UpdateActualAmount()
+    {
+        Model.ActualAmount = IsPaid ? Model.PlannedAmount : null;
+        messages?.Clear();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        var errors = await ExpenseService.SaveAsync(Model, cancellation.Token);
+        foreach (var error in errors)
+        {
+            messages.Add(editContext.Field(error.Field), error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+
+        if (errors.Count == 0)
+        {
+            await OnSaved.InvokeAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

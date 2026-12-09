@@ -1,0 +1,291 @@
+@page "/"
+@using System.Globalization
+@using JapanManager.Web.Features.Budget
+@using JapanManager.Web.Features.Expenses
+@using JapanManager.Web.Features.Savings
+@using JapanManager.Web.Features.Study
+@using JapanManager.Web.Features.WorkHours
+@implements IDisposable
+@inject DashboardService DashboardService
+@inject DailyService DailyService
+@inject BudgetService BudgetService
+@inject RecurringExpenseService RecurringExpenseService
+@inject SavingsService SavingsService
+@inject RunwayService RunwayService
+@inject StudyService StudyService
+@inject ShiftService ShiftService
+@inject UserClock UserClock
+
+<PageTitle>Dashboard</PageTitle>
+
+<h1>Dashboard</h1>
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-3">
+    <DashboardCard TData="IReadOnlyList<Deadline>" Title="Next deadlines" Href="tasks" Load="LoadDeadlinesAsync">
+        @if (context.Count == 0)
+        {
+            <p class="mb-0">
+                Nothing due soon. Add due dates in <a href="tasks">Tasks</a>, plan costs in
+                <a href="money/expenses">Expenses</a> or set expiry dates in <a href="documents">Documents</a>.
+            </p>
+        }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (var deadline in context)
+                {
+                    <li class="list-group-item px-0">
+                        <a class="d-block text-break" href="@DeadlineHref(deadline.Kind)">
+                            @deadline.Title
+                        </a>
+                        <div class="d-flex flex-wrap align-items-center column-gap-2 small">
+                            @if (deadline.IsOverdue)
+                            {
+                                <span class="badge text-bg-danger">
+                                    @(deadline.Kind == DeadlineKind.Document ? "Expired" : "Overdue")
+                                </span>
+                            }
+                            else if (deadline.IsUrgent)
+                            {
+                                <span class="badge text-bg-danger">Urgent</span>
+                            }
+                            <span>@FormatDate(deadline.Date)</span>
+                            <span class="text-body-secondary">@DeadlineDescription(deadline)</span>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </DashboardCard>
+
+    <DashboardCard TData="DailySummary" Title="Today" Href="money/daily" Load="LoadDailyAsync">
+        <div>Spent</div>
+        <div class="h3">@context.SpentToday(DisplayCurrency)</div>
+        @if (context.Allowance(DisplayCurrency) is { } allowance)
+        {
+            <div>Allowance</div>
+            <div class="h5">@allowance</div>
+            @if (context.Level(DisplayCurrency) is { } level)
+            {
+                <span class="badge @LevelClass(level)">@LevelLabel(level)</span>
+            }
+            @if (context.Overspent(DisplayCurrency) is { } overspent)
+            {
+                <div class="small text-danger">The month is overspent by @overspent</div>
+            }
+        }
+        else
+        {
+            <p class="mb-0"><a href="money">Set a budget</a> for a daily category to see your allowance.</p>
+        }
+    </DashboardCard>
+
+    <DashboardCard TData="MonthSummary" Title="This month" Href="money" Load="LoadMonthAsync">
+        @if (context.Items.Count == 0)
+        {
+            <p class="mb-0">No budgets or living expenses this month. <a href="money">Set a budget</a>.</p>
+        }
+        else
+        {
+            var remaining = context.Remaining(DisplayCurrency);
+
+            <div>Living spending</div>
+            <div class="h3">@context.Spent(DisplayCurrency)</div>
+            <dl class="row mb-0">
+                <dt class="col-6 fw-normal">Budget</dt>
+                <dd class="col-6 text-end">@context.Budget(DisplayCurrency)</dd>
+                <dt class="col-6 fw-normal">Planned</dt>
+                <dd class="col-6 text-end">@context.Planned(DisplayCurrency)</dd>
+                <dt class="col-6 fw-normal">Remaining</dt>
+                <dd class="col-6 text-end @(remaining.Amount < 0 ? "text-danger" : "")">@remaining</dd>
+            </dl>
+        }
+    </DashboardCard>
+
+    <DashboardCard TData="FundSummary" Title="Relocation fund" Href="money" Load="LoadFundAsync">
+        @if (context.Left(DisplayCurrency) is { } left)
+        {
+            <div>Left after all planned costs</div>
+            <div class="h3 @(left.Amount < 0 ? "text-danger" : "")">@left</div>
+            <div class="small text-body-secondary">
+                Planned amounts use the planning rate
+                (€1 = ¥@context.PlanningRate.ToString("0.####", CultureInfo.InvariantCulture)).
+            </div>
+        }
+        else
+        {
+            <p class="mb-0"><a href="money">Set the starting amount</a> to see what is left.</p>
+        }
+    </DashboardCard>
+
+    <DashboardCard TData="Runway" Title="Runway" Href="money/savings" Load="RunwayService.GetAsync">
+        @if (!context.HasBalances)
+        {
+            <p class="mb-0"><a href="money/savings">Add your balances</a> to see how long your savings last.</p>
+        }
+        else
+        {
+            <div class="h3">@(context.Months is { } months ? SavingsLabels.Months(months) : "Not enough data")</div>
+            <div class="small text-body-secondary">@SavingsLabels.Basis(context)</div>
+        }
+    </DashboardCard>
+
+    <DashboardCard TData="SavingsOverview" Title="Savings" Href="money/savings" Load="SavingsService.GetOverviewAsync">
+        @if (!context.HasBalances)
+        {
+            <p class="mb-0"><a href="money/savings">Add your balances</a> to see your total.</p>
+        }
+        else
+        {
+            <div class="h3">@context.Current.Total(DisplayCurrency)</div>
+            @if (context.Goal is { } goal && context.GoalPercentage is { } percentage)
+            {
+                var bar = Math.Clamp(percentage, 0, 100);
+
+                <div class="progress my-1" role="progressbar" aria-label="Savings goal" aria-valuemin="0"
+                     aria-valuemax="100" aria-valuenow="@bar" aria-valuetext="@($"{percentage}% saved")">
+                    <div class="progress-bar" style="width: @(bar)%"></div>
+                </div>
+                <div>@percentage% of @goal.Target by @SavingsLabels.Date(goal.TargetDate)</div>
+            }
+            <div class="small text-body-secondary">
+                Converted at @SavingsLabels.RateInFull(context.Current.Rate).
+            </div>
+        }
+    </DashboardCard>
+
+    <DashboardCard TData="StudySummary" Title="Study" Href="study" Load="StudyService.GetSummaryAsync">
+        <div>Current streak</div>
+        <div class="h3">@FormatStreak(context.Streaks.Current)</div>
+        <div>
+            This week: <strong>@context.WeekMinutes min</strong>
+            @if (context.WeeklyGoalMinutes is { } goal && context.GoalPercentage is { } percentage)
+            {
+                var bar = Math.Clamp(percentage, 0, 100);
+
+                <div class="progress my-1" role="progressbar" aria-label="Weekly study goal" aria-valuemin="0"
+                     aria-valuemax="100" aria-valuenow="@bar" aria-valuetext="@($"{percentage}% of the goal")">
+                    <div class="progress-bar" style="width: @(bar)%"></div>
+                </div>
+                <div class="small text-body-secondary">@percentage% of @goal min</div>
+            }
+        </div>
+    </DashboardCard>
+
+    <DashboardCard TData="WorkCard" Title="Work hours" Href="work" Load="ShiftService.GetCardAsync"
+                   Hidden="card => !card.HasJobs">
+        @{
+            var week = context.Week;
+            var bar = WorkLabels.BarPercentage(week.TotalMinutes, week.LimitHours);
+        }
+        <div>This week</div>
+        <div class="d-flex flex-wrap align-items-baseline gap-2">
+            <span class="h3 mb-0">@WorkLabels.Hours(week.TotalMinutes)</span>
+            <span>of @week.LimitHours h</span>
+            @if (week.Status != LimitStatus.Ok)
+            {
+                <span class="badge @WorkLabels.BadgeClass(week.Status)">@WorkLabels.Status(week.Status)</span>
+            }
+        </div>
+        <div class="progress my-1" role="progressbar" aria-label="Weekly work hours" aria-valuemin="0"
+             aria-valuemax="100" aria-valuenow="@bar"
+             aria-valuetext="@($"{WorkLabels.Hours(week.TotalMinutes)} of {week.LimitHours} h")">
+            <div class="progress-bar @WorkLabels.BarClass(week.Status)" style="width: @(bar)%"></div>
+        </div>
+        <div class="small text-body-secondary">@WorkLabels.Disclaimer</div>
+    </DashboardCard>
+
+    <DashboardCard TData="Countdown" Title="Countdown" Href="settings" Load="DashboardService.GetCountdownAsync"
+                   Hidden="countdown => countdown.HasDates && countdown.Next is null">
+        @if (context.Next is { } step)
+        {
+            <div>@(step.Target == CountdownTarget.Departure ? "Departure" : "Class start")</div>
+            <div class="h3 mb-0">@FormatDays(step.Days)</div>
+        }
+        else
+        {
+            <p class="mb-0">Set your departure and class start dates in <a href="settings">Settings</a>.</p>
+        }
+    </DashboardCard>
+</div>
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private Task generation = Task.CompletedTask;
+
+    [CascadingParameter(Name = "DisplayCurrency")]
+    public Currency DisplayCurrency { get; set; }
+
+    // Started here and awaited by each card that uses expenses, so that a failure shows in those cards.
+    protected override void OnInitialized() => generation = RecurringExpenseService.GenerateAsync(cancellation.Token);
+
+    private async Task<IReadOnlyList<Deadline>> LoadDeadlinesAsync(CancellationToken cancellationToken)
+    {
+        await generation;
+        return await DashboardService.GetDeadlinesAsync(cancellationToken);
+    }
+
+    private async Task<DailySummary> LoadDailyAsync(CancellationToken cancellationToken)
+    {
+        await generation;
+        return await DailyService.GetAsync(cancellationToken);
+    }
+
+    private async Task<MonthSummary> LoadMonthAsync(CancellationToken cancellationToken)
+    {
+        await generation;
+        var today = await UserClock.GetTodayAsync(cancellationToken);
+        return await BudgetService.GetMonthAsync(today.FirstOfMonth(), cancellationToken);
+    }
+
+    private async Task<FundSummary> LoadFundAsync(CancellationToken cancellationToken)
+    {
+        await generation;
+        return await BudgetService.GetFundAsync(cancellationToken);
+    }
+
+    private static string DeadlineHref(DeadlineKind kind) => kind switch
+    {
+        DeadlineKind.Expense => "money/expenses",
+        DeadlineKind.Document => "documents",
+        _ => "tasks",
+    };
+
+    private static string DeadlineDescription(Deadline deadline) => deadline.Kind switch
+    {
+        DeadlineKind.Expense => $"Expense, {deadline.Amount}",
+        DeadlineKind.Document => "Document expiry",
+        _ => "Task",
+    };
+
+    private static string FormatDate(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
+    private static string FormatStreak(int days) => days == 1 ? "1 day" : $"{days} days";
+
+    private static string FormatDays(int days) => days switch
+    {
+        0 => "Today",
+        1 => "1 day",
+        _ => $"{days} days",
+    };
+
+    private static string LevelClass(BudgetLevel level) => level switch
+    {
+        BudgetLevel.Red => "text-bg-danger",
+        BudgetLevel.Amber => "text-bg-warning",
+        _ => "text-bg-success",
+    };
+
+    private static string LevelLabel(BudgetLevel level) => level switch
+    {
+        BudgetLevel.Red => "Well over the allowance",
+        BudgetLevel.Amber => "Slightly over the allowance",
+        _ => "Within the allowance",
+    };
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

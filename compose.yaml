@@ -1,0 +1,22 @@
+services:
+  web:
+    image: japanmanager.web
+    build:
+      context: .
+      dockerfile: src/JapanManager.Web/Dockerfile
+    # Bound to 127.0.0.1, so only this PC can reach the app.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Refuses requests for other host names, such as a DNS-rebinding site pointed at 127.0.0.1.
+      AllowedHosts: localhost;127.0.0.1
+      Backup__Path: /app/backups
+    volumes:
+      # A named volume lives on the Docker VM's own disk, where SQLite locking works.
+      - data:/app/App_Data
+      - ./backups/docker:/app/backups
+    restart: unless-stopped
+
+volumes:
+  data:

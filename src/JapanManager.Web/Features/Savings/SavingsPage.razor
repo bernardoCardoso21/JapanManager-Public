@@ -1,0 +1,317 @@
+@page "/money/savings"
+@using JapanManager.Web.Components
+@implements IDisposable
+@inject SavingsService SavingsService
+@inject UserClock UserClock
+
+<PageTitle>Savings</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Savings</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" href="money">Budgets</a>
+        @if (balancesInput is null && overview is not null && overview.Accounts.Any(item => item.Account.Active))
+        {
+            <button type="button" class="btn btn-primary" @onclick="StartBalancesAsync">Update balances</button>
+        }
+    </div>
+</div>
+
+@if (overview is not null)
+{
+    @if (balancesInput is not null)
+    {
+        <BalancesForm Model="balancesInput" Accounts="overview.Accounts" Submit="SaveBalancesAsync"
+                      OnCancel="() => balancesInput = null"/>
+    }
+
+    <div class="card card-body mb-4">
+        <div>Total savings</div>
+        @if (overview.HasBalances)
+        {
+            <div class="h3 mb-0">@overview.Current.Total(DisplayCurrency)</div>
+            <div class="small text-body-secondary">
+                Active accounts, converted at @SavingsLabels.RateInFull(overview.Current.Rate).
+            </div>
+        }
+        else
+        {
+            <div class="text-body-secondary">No balances yet. Add an account, then update its balance.</div>
+        }
+    </div>
+
+    <section class="mb-4" aria-labelledby="goal-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h2 id="goal-heading" class="h4 mb-0">Goal</h2>
+            @if (goalInput is null)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="StartGoalEdit">
+                    @(overview.Goal is null ? "Set goal" : "Edit goal")
+                </button>
+            }
+        </div>
+
+        @if (goalInput is not null)
+        {
+            <GoalForm Model="goalInput" Submit="SaveGoalAsync" OnCancel="() => goalInput = null"/>
+        }
+
+        @if (overview.Goal is { } goal && overview.GoalPercentage is { } percentage)
+        {
+            var bar = Math.Clamp(percentage, 0, 100);
+
+            <div class="card card-body">
+                <div class="text-break">@goal.Name: @goal.Target by @SavingsLabels.Date(goal.TargetDate)</div>
+                <div class="progress my-1" role="progressbar" aria-label="Savings goal" aria-valuemin="0"
+                     aria-valuemax="100" aria-valuenow="@bar" aria-valuetext="@($"{percentage}% saved")">
+                    <div class="progress-bar" style="width: @(bar)%"></div>
+                </div>
+                <div class="small">@percentage% saved (@overview.Current.Total(goal.Target.Currency))</div>
+            </div>
+        }
+        else if (goalInput is null)
+        {
+            <p class="text-body-secondary">No savings goal set.</p>
+        }
+    </section>
+
+    @if (overview.History.Count > 0)
+    {
+        <section class="mb-4" aria-labelledby="history-heading">
+            <h2 id="history-heading" class="h4">Over time</h2>
+            <LineChart Title="@($"Total savings in {DisplayCurrency}")" Points="ChartPoints()" Format="FormatValue"/>
+            <p class="small text-body-secondary mb-0">
+                Each point includes closed accounts and is converted at the rate of its date, or at the planning
+                rate if no rate is stored that far back.
+            </p>
+        </section>
+    }
+
+    <section aria-labelledby="accounts-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h2 id="accounts-heading" class="h4 mb-0">Accounts</h2>
+            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="StartAdd">Add account</button>
+        </div>
+
+        @if (accountInput is not null && editingId is null)
+        {
+            <AccountForm Title="New account" Model="accountInput" Submit="SaveAccountAsync" OnCancel="CloseAccount"/>
+        }
+
+        @if (overview.Accounts.Count == 0)
+        {
+            <p class="text-body-secondary">No accounts yet.</p>
+        }
+
+        <ul class="list-group mb-3">
+            @foreach (var item in overview.Accounts)
+            {
+                var account = item.Account;
+
+                <li @key="account.Id" class="list-group-item">
+                    @if (accountInput is not null && editingId == account.Id)
+                    {
+                        <AccountForm Title="Edit account" Model="accountInput" CurrencyLocked="item.Latest is not null"
+                                     Submit="SaveAccountAsync" OnCancel="CloseAccount"/>
+                    }
+                    else
+                    {
+                        <div class="d-flex justify-content-between gap-3">
+                            <div class="text-break" style="min-width: 0">
+                                @account.Name
+                                @if (!account.Active)
+                                {
+                                    <span class="badge text-bg-secondary">Closed</span>
+                                }
+                                <div class="small text-body-secondary">@account.Type, @account.Currency</div>
+                            </div>
+                            <div class="text-end">
+                                @if (item.Latest is { } latest)
+                                {
+                                    <div class="fw-semibold text-nowrap">@latest.Balance</div>
+                                    <div class="small text-body-secondary">@SavingsLabels.Date(latest.Date)</div>
+                                }
+                                else
+                                {
+                                    <div class="small text-body-secondary">No balance yet</div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-3">
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    aria-label="@($"Edit: {account.Name}")" @onclick="() => StartEdit(account)">
+                                Edit
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    aria-label="@($"{(account.Active ? "Close" : "Reopen")}: {account.Name}")"
+                                    @onclick="() => ToggleActiveAsync(item)">
+                                @(account.Active ? "Close" : "Reopen")
+                            </button>
+                        </div>
+
+                        @if (closingId == account.Id)
+                        {
+                            <div class="alert alert-warning mt-2 mb-0" role="alert">
+                                <p class="mb-2">
+                                    The last balance isn't 0, so the chart would keep counting it. Update the balance
+                                    to 0 before closing the account.
+                                </p>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-warning"
+                                            @onclick="() => SetActiveAsync(account.Id, false)">
+                                        Close anyway
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            @onclick="() => closingId = null">
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private SavingsOverview? overview;
+    private BalancesInput? balancesInput;
+    private SavingsGoalInput? goalInput;
+    private AccountInput? accountInput;
+    private Guid? editingId;
+    private Guid? closingId;
+
+    [CascadingParameter(Name = "DisplayCurrency")]
+    public Currency DisplayCurrency { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => overview = await SavingsService.GetOverviewAsync(cancellation.Token);
+
+    private IReadOnlyList<LineChartPoint> ChartPoints() =>
+        overview?.History
+            .Select(point => new LineChartPoint(
+                point.Date,
+                $"{SavingsLabels.Date(point.Date)}, {SavingsLabels.Rate(point.Rate)}",
+                point.Total(DisplayCurrency).Amount))
+            .ToList() ?? [];
+
+    private string FormatValue(decimal value) => Money.Round(value, DisplayCurrency).ToString();
+
+    private async Task StartBalancesAsync()
+    {
+        if (overview is null)
+        {
+            return;
+        }
+
+        balancesInput = new BalancesInput
+        {
+            Date = await UserClock.GetTodayAsync(cancellation.Token),
+            Entries = overview.Accounts
+                .Where(item => item.Account.Active)
+                .Select(item => new BalanceEntry { AccountId = item.Account.Id })
+                .ToList(),
+        };
+    }
+
+    private async Task<BalancesResult> SaveBalancesAsync(BalancesInput submitted, bool replace)
+    {
+        var result = await SavingsService.SaveBalancesAsync(submitted, replace, cancellation.Token);
+        if (result.Saved)
+        {
+            balancesInput = null;
+            await LoadAsync();
+            StateHasChanged();
+        }
+
+        return result;
+    }
+
+    private void StartGoalEdit() =>
+        goalInput = new SavingsGoalInput
+        {
+            Name = overview?.Goal?.Name ?? "",
+            Currency = overview?.Goal?.Target.Currency ?? DisplayCurrency,
+            Target = overview?.Goal?.Target.Amount,
+            TargetDate = overview?.Goal?.TargetDate,
+        };
+
+    private async Task<IReadOnlyList<ValidationError>> SaveGoalAsync(SavingsGoalInput submitted)
+    {
+        var errors = await SavingsService.SaveGoalAsync(submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            goalInput = null;
+            await LoadAsync();
+            StateHasChanged();
+        }
+
+        return errors;
+    }
+
+    private void StartAdd()
+    {
+        editingId = null;
+        accountInput = new AccountInput { Currency = DisplayCurrency };
+    }
+
+    private void StartEdit(Account account)
+    {
+        closingId = null;
+        editingId = account.Id;
+        accountInput = new AccountInput { Name = account.Name, Currency = account.Currency, Type = account.Type };
+    }
+
+    private void CloseAccount()
+    {
+        accountInput = null;
+        editingId = null;
+    }
+
+    private async Task<IReadOnlyList<ValidationError>> SaveAccountAsync(AccountInput submitted)
+    {
+        var errors = editingId is { } id
+            ? await SavingsService.UpdateAccountAsync(id, submitted, cancellation.Token)
+            : await SavingsService.AddAccountAsync(submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            CloseAccount();
+            // The open balances form lists the accounts as they were.
+            balancesInput = null;
+            await LoadAsync();
+            StateHasChanged();
+        }
+
+        return errors;
+    }
+
+    private async Task ToggleActiveAsync(AccountBalance item)
+    {
+        if (item.Account.Active && item.Latest is { Balance.Amount: not 0 })
+        {
+            closingId = item.Account.Id;
+            return;
+        }
+
+        await SetActiveAsync(item.Account.Id, !item.Account.Active);
+    }
+
+    private async Task SetActiveAsync(Guid id, bool active)
+    {
+        closingId = null;
+        balancesInput = null;
+        await SavingsService.SetActiveAsync(id, active, cancellation.Token);
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

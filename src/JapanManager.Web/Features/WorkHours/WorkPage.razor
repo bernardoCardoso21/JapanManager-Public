@@ -1,0 +1,259 @@
+@page "/work"
+@implements IDisposable
+@inject ShiftService ShiftService
+@inject JobService JobService
+@inject UserClock UserClock
+
+<PageTitle>Work hours</PageTitle>
+
+<h1>Work hours</h1>
+<p><a href="work/jobs">Jobs</a> · <a href="settings">Limits and school breaks</a></p>
+
+@if (week is not null && income is not null)
+{
+    @if (activeJobs.Count == 0)
+    {
+        <p>Add a job in <a href="work/jobs">Jobs</a> before logging a shift.</p>
+    }
+    else
+    {
+        <ShiftForm @key="week.WeekStart" Jobs="activeJobs" DefaultDate="DefaultDate(week)" OnSaved="LoadAsync"/>
+    }
+
+    <section class="mb-4" aria-labelledby="week-heading">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h2 id="week-heading" class="h4 mb-0">Week of @WorkLabels.Date(week.WeekStart)</h2>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Choose a week">
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowWeekAsync(week.WeekStart.AddDays(-7))">
+                    ‹ Previous
+                </button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@(week.WeekStart == week.Today.WeekStart())"
+                        @onclick="() => ShowWeekAsync(week.Today)">
+                    This week
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowWeekAsync(week.WeekStart.AddDays(7))">
+                    Next ›
+                </button>
+            </div>
+        </div>
+
+        <div class="card card-body col-lg-8 mb-3">
+            <div class="d-flex flex-wrap align-items-baseline gap-2">
+                <span class="h3 mb-0">@WorkLabels.Hours(week.TotalMinutes)</span>
+                <span>of @week.LimitHours h, Monday to Sunday</span>
+                <span class="badge @WorkLabels.BadgeClass(week.Status)">@WorkLabels.Status(week.Status)</span>
+            </div>
+            <div class="progress my-2" role="progressbar" aria-label="Weekly hours" aria-valuemin="0" aria-valuemax="100"
+                 aria-valuenow="@WorkLabels.BarPercentage(week.TotalMinutes, week.LimitHours)"
+                 aria-valuetext="@($"{WorkLabels.Hours(week.TotalMinutes)} of {week.LimitHours} h")">
+                <div class="progress-bar @WorkLabels.BarClass(week.Status)"
+                     style="width: @(WorkLabels.BarPercentage(week.TotalMinutes, week.LimitHours))%"></div>
+            </div>
+            <div class="small">
+                @if (week.IsBreakWeek)
+                {
+                    <text>The whole week is in a school break, so the break limit applies.</text>
+                }
+                else if (week.BreakDays > 0)
+                {
+                    <text>
+                        @week.BreakDays of 7 days are in a school break. The term limit applies until the whole week is.
+                    </text>
+                }
+                else
+                {
+                    <text>Term limit. All jobs count, including planned shifts and inactive jobs.</text>
+                }
+            </div>
+
+            @if (week.BreakDayLimits.Any(day => day.Status != LimitStatus.Ok))
+            {
+                <ul class="list-unstyled small mt-2 mb-0">
+                    @foreach (var day in week.BreakDayLimits.Where(day => day.Status != LimitStatus.Ok))
+                    {
+                        <li>
+                            <span class="badge @WorkLabels.BadgeClass(day.Status)">@WorkLabels.Status(day.Status)</span>
+                            @WorkLabels.Date(day.Date): @WorkLabels.Hours(day.Minutes) of @day.LimitHours h per day
+                        </li>
+                    }
+                </ul>
+            }
+
+            <p class="small text-body-secondary mt-2 mb-0">@WorkLabels.Disclaimer</p>
+        </div>
+
+        @if (week.Shifts.Count == 0)
+        {
+            <p class="text-body-secondary">No shifts this week.</p>
+        }
+        else
+        {
+            <ul class="list-group col-lg-8">
+                @foreach (var row in week.Shifts)
+                {
+                    <li @key="row.Shift.Id" class="list-group-item">
+                        @if (editingId == row.Shift.Id)
+                        {
+                            <ShiftForm Shift="row.Shift" Jobs="EditJobs(row.Shift)" DefaultDate="row.Shift.Date"
+                                       OnSaved="SavedEditAsync" OnCancel="() => editingId = null"/>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="text-break" style="min-width: 0">
+                                    <div>
+                                        <strong>@WorkLabels.Date(row.Shift.Date)</strong>
+                                        · @WorkLabels.Time(row.Shift.StartTime)–@WorkLabels.Time(row.Shift.EndTime)
+                                        @if (row.EndsNextDay)
+                                        {
+                                            <span class="small">(next day)</span>
+                                        }
+                                        @if (row.Shift.Date > week.Today)
+                                        {
+                                            <span class="badge text-bg-info ms-1">Planned</span>
+                                        }
+                                    </div>
+                                    <div class="small text-body-secondary">
+                                        @row.Shift.Job?.Name · @WorkLabels.Hours(row.WorkedMinutes)
+                                        @if (row.Shift.BreakMinutes > 0)
+                                        {
+                                            <text> after a @row.Shift.BreakMinutes min break</text>
+                                        }
+                                        · @row.Pay
+                                        @if (row.Shift.Notes is not null)
+                                        {
+                                            <text> · @row.Shift.Notes</text>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => editingId = row.Shift.Id">
+                                        Edit
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger" @onclick="() => DeleteAsync(row.Shift.Id)">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section aria-labelledby="income-heading">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 col-lg-8">
+            <h2 id="income-heading" class="h4 mb-0">Income in @income.Year</h2>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Choose a year">
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowYearAsync(income.Year - 1)">
+                    ‹ @(income.Year - 1)
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowYearAsync(income.Year + 1)">
+                    @(income.Year + 1) ›
+                </button>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="h3 mb-1">@income.Total</div>
+            <p class="small text-body-secondary">Gross pay, before tax. A shift's pay counts in the month it starts.</p>
+
+            @if (income.Threshold is { } threshold)
+            {
+                var percentage = income.ThresholdPercentage;
+                var over = income.IsAboveThreshold;
+
+                <div class="progress mb-1" role="progressbar" aria-label="Income tax threshold" aria-valuemin="0"
+                     aria-valuemax="100" aria-valuenow="@percentage"
+                     aria-valuetext="@($"{income.Total} of the {threshold} threshold")">
+                    <div class="progress-bar @(over ? "bg-danger" : "")" style="width: @(percentage)%"></div>
+                </div>
+                <p class="small @(over ? "text-danger" : "")">
+                    @(over ? "Above" : "Below") the income tax threshold of @threshold set in <a href="settings">Settings</a>.
+                </p>
+            }
+
+            <table class="table table-sm">
+                <thead>
+                <tr>
+                    <th scope="col">Month</th>
+                    <th scope="col" class="text-end">Gross</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var month in income.Months)
+                {
+                    <tr>
+                        <td>@WorkLabels.Month(income.Year, month.Month)</td>
+                        <td class="text-end">@month.Gross</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<Job> jobs = [];
+    private IReadOnlyList<Job> activeJobs = [];
+    private WorkWeek? week;
+    private IncomeSummary? income;
+    private DateOnly selectedDate;
+    private int? selectedYear;
+    private Guid? editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        jobs = await JobService.GetAllAsync(cancellation.Token);
+        activeJobs = jobs.Where(job => job.Active).ToList();
+        selectedDate = await UserClock.GetTodayAsync(cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        week = await ShiftService.GetWeekAsync(selectedDate, cancellation.Token);
+        income = await ShiftService.GetIncomeAsync(selectedYear ?? week.Today.Year, cancellation.Token);
+    }
+
+    private async Task ShowWeekAsync(DateOnly date)
+    {
+        selectedDate = date;
+        editingId = null;
+        await LoadAsync();
+    }
+
+    private async Task ShowYearAsync(int year)
+    {
+        selectedYear = year;
+        income = await ShiftService.GetIncomeAsync(year, cancellation.Token);
+    }
+
+    private async Task SavedEditAsync()
+    {
+        editingId = null;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await ShiftService.DeleteAsync(id, cancellation.Token);
+        await LoadAsync();
+    }
+
+    // An inactive job stays selectable for the shifts that already use it.
+    private IReadOnlyList<Job> EditJobs(Shift shift) =>
+        jobs.Where(job => job.Active || job.Id == shift.JobId).ToList();
+
+    private static DateOnly DefaultDate(WorkWeek shown) =>
+        shown.Today.WeekStart() == shown.WeekStart ? shown.Today : shown.WeekStart;
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

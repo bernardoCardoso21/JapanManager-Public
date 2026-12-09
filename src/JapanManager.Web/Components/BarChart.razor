@@ -1,0 +1,85 @@
+@using System.Globalization
+
+@* Values are never negative. The size is in SVG units, which scale with the available width. *@
+<svg class="bar-chart" viewBox="0 0 @Width @Height" role="group" aria-label="@Title">
+    @if (highest > 0)
+    {
+        <g aria-hidden="true">
+            <line class="grid" x1="0" x2="@Width" y1="@PlotTop" y2="@PlotTop"/>
+            <text class="tick" x="@Width" y="@(PlotTop - 4)" text-anchor="end">@Format(highest)</text>
+        </g>
+    }
+
+    @for (var i = 0; i < Points.Count; i++)
+    {
+        var point = Points[i];
+        var description = $"{point.Name}: {Format(point.Value)}";
+        var left = i * Slot;
+        var height = BarHeight(point.Value);
+
+        <g class="point" role="img" aria-label="@description">
+            <rect class="target" x="@Svg(left)" y="0" width="@Svg(Slot)" height="@Height"/>
+            @if (point.Value > 0)
+            {
+                <path class="bar @(point.IsHighlighted ? "highlighted" : "")" d="@BarPath(left, height)"/>
+            }
+            <text class="tick" x="@Svg(left + Slot / 2)" y="@(Height - 4)" text-anchor="middle">@point.Label</text>
+            <text class="value" x="0" y="@(PlotTop - 4)">@description</text>
+        </g>
+    }
+
+    <line class="baseline" x1="0" x2="@Width" y1="@PlotBottom" y2="@PlotBottom" aria-hidden="true"/>
+
+    @if (Reference is { } reference)
+    {
+        var y = Svg(PlotBottom - BarHeight(reference));
+        <line class="reference" x1="0" x2="@Width" y1="@y" y2="@y" role="img"
+              aria-label="@($"{ReferenceName}: {Format(reference)}")"/>
+    }
+</svg>
+
+@code {
+    private const int Width = 360;
+    private const int Height = 180;
+    private const int PlotTop = 20;
+    private const int PlotBottom = 160;
+    private const decimal Gap = 2m;
+    private const decimal MaxRadius = 3m;
+
+    private decimal highest;
+
+    [Parameter, EditorRequired]
+    public required string Title { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<ChartPoint> Points { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Func<decimal, string> Format { get; set; }
+
+    [Parameter]
+    public decimal? Reference { get; set; }
+
+    [Parameter]
+    public string? ReferenceName { get; set; }
+
+    private decimal Slot => (decimal)Width / Points.Count;
+
+    protected override void OnParametersSet() =>
+        highest = Points.Select(point => point.Value).Append(Reference ?? 0m).Max();
+
+    private static string Svg(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private decimal BarHeight(decimal value) => highest == 0 ? 0 : value / highest * (PlotBottom - PlotTop);
+
+    // Rounded at the top only, so that the bar stands on the baseline.
+    private string BarPath(decimal slotLeft, decimal height)
+    {
+        var left = slotLeft + Gap / 2;
+        var width = Slot - Gap;
+        var radius = decimal.Min(MaxRadius, decimal.Min(width / 2, height));
+        var corner = Svg(radius);
+        return $"M{Svg(left)} {PlotBottom}v{Svg(radius - height)}q0 -{corner} {corner} -{corner}"
+            + $"h{Svg(width - 2 * radius)}q{corner} 0 {corner} {corner}v{Svg(height - radius)}z";
+    }
+}

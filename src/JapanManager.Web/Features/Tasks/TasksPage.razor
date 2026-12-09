@@ -1,0 +1,304 @@
+@page "/tasks"
+@using System.Globalization
+@using JapanManager.Web.Features.Expenses
+@implements IDisposable
+@inject TaskService TaskService
+@inject TaskSectionService SectionService
+@inject ExpenseService ExpenseService
+
+<PageTitle>Tasks</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Tasks</h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" href="tasks/sections">Sections</a>
+        <button type="button" class="btn btn-primary" @onclick="StartAdd">Add task</button>
+    </div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-12 col-sm-4 col-lg-3">
+        <label for="grouping" class="form-label">Group by</label>
+        <select id="grouping" class="form-select" @bind="grouping" @bind:after="LoadAsync">
+            <option value="@TaskGrouping.Section">Section</option>
+            <option value="@TaskGrouping.Phase">Phase</option>
+        </select>
+    </div>
+    <div class="col-6 col-sm-4 col-lg-3">
+        <label for="status-filter" class="form-label">Status</label>
+        <select id="status-filter" class="form-select" @bind="statusFilter" @bind:after="LoadAsync">
+            <option value="">All</option>
+            @foreach (var status in Enum.GetValues<RelocationTaskStatus>())
+            {
+                <option value="@status">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-sm-4 col-lg-3">
+        <label for="phase-filter" class="form-label">Phase</label>
+        <select id="phase-filter" class="form-select" @bind="phaseFilter" @bind:after="LoadAsync">
+            <option value="">All</option>
+            @foreach (var phase in Enum.GetValues<TaskPhase>())
+            {
+                <option value="@phase">@phase.Label()</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (editing is not null && isNew)
+{
+    <TaskForm @key="editing.Id" Model="editing" Sections="sections" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+}
+
+@if (groups is not null)
+{
+    @if (groups.Count == 0)
+    {
+        <p class="text-body-secondary">
+            @(sections.Count == 0 ? "Add a section before adding tasks." : "No tasks match these filters.")
+        </p>
+    }
+
+    @foreach (var group in groups)
+    {
+        <section @key="group.Name" class="mb-4">
+            <div class="d-flex justify-content-between align-items-baseline gap-2">
+                <h2 class="h5 mb-1">@group.Name</h2>
+                @if (group.Progress is { } progress)
+                {
+                    <span class="small text-body-secondary text-nowrap">
+                        @group.DoneCount/@group.TotalCount done (@progress%)
+                    </span>
+                }
+            </div>
+
+            @if (group.Progress is { } percent)
+            {
+                <div class="progress mb-2" style="height: 0.4rem" role="progressbar"
+                     aria-label="@($"{group.Name} progress")"
+                     aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" style="width: @percent%"></div>
+                </div>
+            }
+
+            @if (group.Tasks.Count == 0)
+            {
+                <p class="small text-body-secondary">No tasks.</p>
+            }
+
+            <ul class="list-group">
+                @foreach (var item in group.Tasks)
+                {
+                    var task = item.Task;
+                    var done = task.Status == RelocationTaskStatus.Done;
+
+                    <li @key="task.Id" class="list-group-item @RowClass(item.Urgency)">
+                        @if (editing is not null && !isNew && editing.Id == task.Id)
+                        {
+                            <TaskForm Model="editing" Sections="sections" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+                        }
+                        else if (payment is not null && payingTaskId == task.Id)
+                        {
+                            <p>@task.Title</p>
+                            <PaymentForm Payment="payment" Submit="CompleteWithPaymentAsync"
+                                         OnDecline="() => SaveDoneAsync(task.Id, true)" OnCancel="CancelPayment"/>
+                        }
+                        else
+                        {
+                            <div class="d-flex gap-2">
+                                <input type="checkbox" class="form-check-input flex-shrink-0" checked="@done"
+                                       aria-label="@($"Done: {task.Title}")"
+                                       @onchange="args => SetDoneAsync(task, args.Value is true)"/>
+
+                                <div class="flex-grow-1 text-break" style="min-width: 0">
+                                    <div class="@(done ? "text-decoration-line-through text-body-secondary" : "")">
+                                        @task.Title
+                                    </div>
+
+                                    <div class="d-flex flex-wrap align-items-center column-gap-2 small">
+                                        @if (item.Urgency == TaskUrgency.Overdue)
+                                        {
+                                            <span class="badge text-bg-danger">Overdue</span>
+                                        }
+                                        else if (item.Urgency == TaskUrgency.DueSoon)
+                                        {
+                                            <span class="badge text-bg-warning">Due soon</span>
+                                        }
+
+                                        @if (task.DueDate is { } dueDate)
+                                        {
+                                            <span class="@(item.Urgency == TaskUrgency.Overdue ? "text-danger fw-semibold" : "")">
+                                                Due @dueDate.ToString("d MMM yyyy", CultureInfo.InvariantCulture)
+                                            </span>
+                                        }
+
+                                        <span>@task.Priority priority</span>
+                                        <span>@task.Status</span>
+                                        <span class="text-body-secondary">
+                                            @(grouping == TaskGrouping.Section ? task.Phase.Label() : item.SectionName)
+                                        </span>
+
+                                        @if (task.Link is not null)
+                                        {
+                                            <a href="@task.Link" target="_blank" rel="noopener noreferrer">Open link</a>
+                                        }
+                                    </div>
+
+                                    @if (item.LinkedExpense is { } expense)
+                                    {
+                                        <div class="small">
+                                            Expense: @expense.Description, @expense.Amount (@expense.Status)
+                                        </div>
+                                    }
+
+                                    @if (task.Notes is not null)
+                                    {
+                                        <div class="small text-body-secondary" style="white-space: pre-line">@task.Notes</div>
+                                    }
+
+                                    <div class="d-flex flex-wrap gap-3">
+                                        @if (deletingId == task.Id)
+                                        {
+                                            <span class="small align-self-center">Delete this task?</span>
+                                            <button type="button" class="btn btn-sm btn-danger"
+                                                    @onclick="() => DeleteAsync(task.Id)">
+                                                Delete
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                    @onclick="() => deletingId = null">
+                                                Keep
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-link btn-sm p-0"
+                                                    @onclick="() => StartEditAsync(task.Id)">
+                                                Edit
+                                            </button>
+                                            <button type="button" class="btn btn-link btn-sm p-0 link-danger"
+                                                    @onclick="() => deletingId = task.Id">
+                                                Delete
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<TaskSection> sections = [];
+    private IReadOnlyList<TaskGroup>? groups;
+    private TaskGrouping grouping = TaskGrouping.Section;
+    private RelocationTaskStatus? statusFilter;
+    private TaskPhase? phaseFilter;
+    private RelocationTask? editing;
+    private bool isNew;
+    private Guid? deletingId;
+    private ExpensePayment? payment;
+    private Guid? payingTaskId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        sections = await SectionService.GetAllAsync(cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        groups = await TaskService.GetGroupsAsync(
+            grouping,
+            new TaskFilter(statusFilter, phaseFilter),
+            cancellation.Token);
+
+    private static string RowClass(TaskUrgency urgency) => urgency switch
+    {
+        TaskUrgency.Overdue => "border border-danger border-2",
+        TaskUrgency.DueSoon => "list-group-item-warning",
+        _ => "",
+    };
+
+    private void StartAdd()
+    {
+        payment = null;
+        editing = new RelocationTask();
+        isNew = true;
+    }
+
+    private async Task StartEditAsync(Guid id)
+    {
+        payment = null;
+        editing = await TaskService.FindAsync(id, cancellation.Token);
+        isNew = false;
+    }
+
+    private void CloseForm() => editing = null;
+
+    private async Task CloseFormAsync()
+    {
+        editing = null;
+        await LoadAsync();
+    }
+
+    private async Task SetDoneAsync(RelocationTask task, bool done)
+    {
+        if (done && task.PlannedExpenseId is { } expenseId)
+        {
+            editing = null;
+            payingTaskId = task.Id;
+            payment = await ExpenseService.StartPaymentAsync(expenseId, cancellation.Token);
+            if (payment is not null)
+            {
+                return;
+            }
+        }
+
+        await SaveDoneAsync(task.Id, done);
+    }
+
+    private async Task SaveDoneAsync(Guid id, bool done)
+    {
+        await TaskService.SetDoneAsync(id, done, null, cancellation.Token);
+        payment = null;
+        await LoadAsync();
+    }
+
+    private async Task<IReadOnlyList<ValidationError>> CompleteWithPaymentAsync(ExpensePayment submitted)
+    {
+        if (payingTaskId is not { } taskId)
+        {
+            return [];
+        }
+
+        var errors = await TaskService.SetDoneAsync(taskId, true, submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            payment = null;
+            await LoadAsync();
+            StateHasChanged();
+        }
+
+        return errors;
+    }
+
+    private void CancelPayment() => payment = null;
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await TaskService.DeleteAsync(id, cancellation.Token);
+        deletingId = null;
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

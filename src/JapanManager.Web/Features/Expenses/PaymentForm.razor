@@ -1,0 +1,97 @@
+@* Shared by the expense list and the prompt for completing a linked task. *@
+<EditForm EditContext="editContext" OnSubmit="SubmitAsync" class="card card-body text-body">
+    <h3 class="h6">Mark the expense as paid?</h3>
+    <p class="mb-2 text-break">@Payment.Description, planned @Payment.Planned</p>
+
+    <ValidationSummary/>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label for="payment-amount" class="form-label">Actual amount</label>
+            <div class="input-group">
+                <span class="input-group-text">@Payment.Planned.Currency</span>
+                <InputNumber id="payment-amount" class="form-control" step="any" @bind-Value="Payment.Amount"
+                             ParsingErrorMessage="Enter a valid amount."/>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <label for="payment-date" class="form-label">Payment date</label>
+            <InputDate id="payment-date" class="form-control" @bind-Value="Payment.Date"
+                       ParsingErrorMessage="Enter a valid date."/>
+        </div>
+
+        <div class="col-md-4">
+            <label for="payment-method" class="form-label">Payment method</label>
+            <InputSelect id="payment-method" class="form-select" @bind-Value="Payment.Method">
+                <option value="">Choose a method</option>
+                @foreach (var method in Enum.GetValues<PaymentMethod>())
+                {
+                    <option value="@method">@method.Label()</option>
+                }
+            </InputSelect>
+            @if (Payment.Method == PaymentMethod.IcCard)
+            {
+                <div class="form-text">@ExpenseLabels.IcCardHint</div>
+            }
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Mark as paid</button>
+            @if (OnDecline.HasDelegate)
+            {
+                <button type="button" class="btn btn-outline-primary" @onclick="OnDecline">
+                    No, only complete the task
+                </button>
+            }
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private EditContext? editContext;
+    private ValidationMessageStore? messages;
+
+    [Parameter, EditorRequired]
+    public required ExpensePayment Payment { get; set; }
+
+    // Saves the payment and closes this form, or returns the errors to show.
+    [Parameter, EditorRequired]
+    public required Func<ExpensePayment, Task<IReadOnlyList<ValidationError>>> Submit { get; set; }
+
+    [Parameter]
+    public EventCallback OnDecline { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(Payment);
+        messages = new ValidationMessageStore(editContext);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (editContext is null || messages is null)
+        {
+            return;
+        }
+
+        messages.Clear();
+
+        // Fails when an input holds text that couldn't be parsed; the model still has the old value then.
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        foreach (var error in await Submit(Payment))
+        {
+            messages.Add(editContext.Field(error.Field), error.Message);
+        }
+
+        editContext.NotifyValidationStateChanged();
+    }
+}

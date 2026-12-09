@@ -1,0 +1,213 @@
+@page "/study"
+@using System.Globalization
+@using JapanManager.Web.Components
+@implements IDisposable
+@inject StudyService StudyService
+@inject StudyActivityService ActivityService
+
+<PageTitle>Study</PageTitle>
+
+<h1>Study</h1>
+<p><a href="study/activities">Activity types</a> · <a href="settings">Weekly goal</a></p>
+
+@if (summary is not null)
+{
+    @if (activities.Count == 0)
+    {
+        <p>Add an activity type in <a href="study/activities">Activity types</a> before logging a session.</p>
+    }
+    else
+    {
+        <StudyLogForm Activities="activities" Today="summary.Today" OnSaved="LoadAsync"/>
+    }
+
+    <section class="mb-4" aria-labelledby="streak-heading">
+        <h2 id="streak-heading" class="h4">Streak</h2>
+        <div class="row g-2">
+            <div class="col-6 col-md-3">
+                <div class="card card-body h-100">
+                    <div>Current</div>
+                    <div class="h3 mb-0">@FormatDays(summary.Streaks.Current)</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card card-body h-100">
+                    <div>Longest</div>
+                    <div class="h3 mb-0">@FormatDays(summary.Streaks.Longest)</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="mb-4" aria-labelledby="week-heading">
+        <h2 id="week-heading" class="h4">This week</h2>
+        @if (summary.WeeklyGoalMinutes is { } goal && summary.GoalPercentage is { } percentage)
+        {
+            <StudyRing Minutes="summary.WeekMinutes" Goal="goal" Percentage="percentage"/>
+            @if (percentage > 100)
+            {
+                <p class="small text-body-secondary mt-2 mb-0">Goal reached, @percentage% of the week's goal.</p>
+            }
+        }
+        else
+        {
+            <div class="h4 mb-1">@summary.WeekMinutes min</div>
+            <p class="small text-body-secondary mb-0">
+                Monday to Sunday. Set a weekly goal in <a href="settings">Settings</a> to see a ring.
+            </p>
+        }
+    </section>
+
+    <section class="mb-4" aria-labelledby="days-heading">
+        <h2 id="days-heading" class="h4">Minutes per day</h2>
+        <BarChart Title="Minutes per day, last 30 days" Points="DayPoints(summary)" Format="FormatMinutes"/>
+        <p class="small text-body-secondary">The last 30 days, with today in a darker colour.</p>
+    </section>
+
+    <section class="mb-4" aria-labelledby="activities-heading">
+        <h2 id="activities-heading" class="h4">Minutes by activity</h2>
+        @if (summary.Activities.Count == 0)
+        {
+            <p class="text-body-secondary">Nothing logged in the last 30 days.</p>
+        }
+        else
+        {
+            var highest = summary.Activities.Max(total => total.Minutes);
+
+            <ul class="list-unstyled col-lg-6">
+                @foreach (var total in summary.Activities)
+                {
+                    <li class="mb-2">
+                        <div class="d-flex justify-content-between">
+                            <span class="text-break">@total.Name</span>
+                            <span>@FormatMinutes(total.Minutes)</span>
+                        </div>
+                        <div class="progress" role="progressbar" aria-label="@total.Name" aria-valuemin="0"
+                             aria-valuemax="@highest" aria-valuenow="@total.Minutes"
+                             aria-valuetext="@FormatMinutes(total.Minutes)">
+                            <div class="progress-bar" style="width: @(total.Minutes * 100 / highest)%"></div>
+                        </div>
+                    </li>
+                }
+            </ul>
+            <p class="small text-body-secondary">The last 30 days.</p>
+        }
+    </section>
+
+    <section aria-labelledby="history-heading">
+        <h2 id="history-heading" class="h4">History</h2>
+        @if (logs.Count == 0)
+        {
+            <p class="text-body-secondary">No sessions logged yet.</p>
+        }
+        else
+        {
+            <ul class="list-group mb-2 col-lg-8">
+                @foreach (var log in logs)
+                {
+                    <li @key="log.Id" class="list-group-item">
+                        @if (editingId == log.Id)
+                        {
+                            <StudyLogForm Log="log" Activities="activities" Today="summary.Today"
+                                          OnSaved="SavedEditAsync" OnCancel="() => editingId = null"/>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="text-break" style="min-width: 0">
+                                    <div>
+                                        <strong>@FormatMinutes(log.Minutes)</strong>
+                                        · @log.Activity?.Name
+                                    </div>
+                                    <div class="small text-body-secondary">
+                                        @log.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)
+                                        @if (log.Notes is not null)
+                                        {
+                                            <text> · @log.Notes</text>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary"
+                                            @onclick="() => editingId = log.Id">
+                                        Edit
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger"
+                                            @onclick="() => DeleteAsync(log.Id)">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (!showAll)
+            {
+                <button type="button" class="btn btn-link px-0" @onclick="ShowAllAsync">Show all sessions</button>
+            }
+        }
+    </section>
+}
+
+@code {
+    private const int DaysPerLabel = 5;
+
+    private readonly CancellationTokenSource cancellation = new();
+    private StudySummary? summary;
+    private IReadOnlyList<StudyActivity> activities = [];
+    private IReadOnlyList<StudyLog> logs = [];
+    private Guid? editingId;
+    private bool showAll;
+
+    protected override async Task OnInitializedAsync()
+    {
+        activities = await ActivityService.GetAllAsync(cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        summary = await StudyService.GetSummaryAsync(cancellation.Token);
+        logs = await StudyService.GetLogsAsync(showAll, cancellation.Token);
+    }
+
+    private async Task SavedEditAsync()
+    {
+        editingId = null;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await StudyService.DeleteAsync(id, cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task ShowAllAsync()
+    {
+        showAll = true;
+        await LoadAsync();
+    }
+
+    private static string FormatDays(int days) => days == 1 ? "1 day" : $"{days} days";
+
+    private static string FormatMinutes(decimal minutes) => $"{minutes:0} min";
+
+    private static List<ChartPoint> DayPoints(StudySummary shown) =>
+        shown.Days
+            .Select(day => new ChartPoint(
+                day.Date.ToString("d MMMM", CultureInfo.InvariantCulture),
+                day.Minutes,
+                day.Date.Day == 1 || day.Date.Day % DaysPerLabel == 0
+                    ? day.Date.Day.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                day.Date == shown.Today))
+            .ToList();
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

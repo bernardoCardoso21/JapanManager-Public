@@ -1,0 +1,311 @@
+@page "/money/expenses"
+@using System.Globalization
+@implements IDisposable
+@inject ExpenseService ExpenseService
+@inject RecurringExpenseService RecurringExpenseService
+@inject CategoryService CategoryService
+
+<PageTitle>Expenses</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Expenses</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" href="money/recurring">Recurring</a>
+        <a class="btn btn-outline-secondary" href="money/categories">Categories</a>
+        <button type="button" class="btn btn-primary" @onclick="StartAddAsync">Add expense</button>
+    </div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-lg">
+        <label for="from-filter" class="form-label">From</label>
+        <input id="from-filter" type="date" class="form-control" @bind="from" @bind:after="LoadAsync"/>
+    </div>
+    <div class="col-6 col-lg">
+        <label for="to-filter" class="form-label">To</label>
+        <input id="to-filter" type="date" class="form-control" @bind="to" @bind:after="LoadAsync"/>
+    </div>
+    <div class="col-6 col-lg">
+        <label for="bucket-filter" class="form-label">Bucket</label>
+        <select id="bucket-filter" class="form-select" @bind="bucketFilter" @bind:after="LoadAsync">
+            <option value="">All</option>
+            @foreach (var bucket in Enum.GetValues<ExpenseBucket>())
+            {
+                <option value="@bucket">@bucket</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-lg">
+        <label for="status-filter" class="form-label">Status</label>
+        <select id="status-filter" class="form-select" @bind="statusFilter" @bind:after="LoadAsync">
+            <option value="">Planned and paid</option>
+            @foreach (var status in Enum.GetValues<ExpenseStatus>())
+            {
+                <option value="@status">@status</option>
+            }
+        </select>
+    </div>
+    <div class="col-12 col-lg">
+        <label for="category-filter" class="form-label">Category</label>
+        <select id="category-filter" class="form-select" @bind="categoryFilter" @bind:after="LoadAsync">
+            <option value="">All</option>
+            @foreach (var category in categories)
+            {
+                <option value="@category.Id">@category.Name</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (editing is not null && isNew)
+{
+    <ExpenseForm @key="editing.Id" Model="editing" Categories="categories" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+}
+
+@if (list is not null)
+{
+    <div class="row g-2 mb-3">
+        <div class="col-sm-6">
+            <div class="card card-body h-100">
+                <div>Planned, not paid yet</div>
+                <div class="h4 mb-0">@list.PlannedTotal(DisplayCurrency)</div>
+                <div class="small text-body-secondary">Converted at the planning rate</div>
+            </div>
+        </div>
+        <div class="col-sm-6">
+            <div class="card card-body h-100">
+                <div>Paid</div>
+                <div class="h4 mb-0">@list.PaidTotal(DisplayCurrency)</div>
+                <div class="small text-body-secondary">Converted at the rate saved with each payment</div>
+            </div>
+        </div>
+    </div>
+
+    @if (list.Items.Count == 0)
+    {
+        <p class="text-body-secondary">
+            @(categories.Count == 0 ? "Add a category before adding expenses." : "No expenses to show.")
+        </p>
+    }
+
+    <ul class="list-group mb-4">
+        @foreach (var item in list.Items)
+        {
+            var expense = item.Expense;
+
+            <li @key="expense.Id" class="list-group-item @(item.IsOverdue ? "border border-danger border-2" : "")">
+                @if (editing is not null && !isNew && editing.Id == expense.Id)
+                {
+                    <ExpenseForm Model="editing" Categories="categories" OnSaved="CloseFormAsync" OnCancel="CloseForm"/>
+                }
+                else if (payment is not null && payment.ExpenseId == expense.Id)
+                {
+                    <PaymentForm Payment="payment" Submit="PayAsync" OnCancel="CancelPayment"/>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-between gap-3">
+                        <div class="text-break" style="min-width: 0">
+                            <div>@expense.Description</div>
+                            <div class="d-flex flex-wrap align-items-center column-gap-2 small">
+                                @if (item.IsOverdue)
+                                {
+                                    <span class="badge text-bg-danger">Overdue / confirm</span>
+                                }
+                                else
+                                {
+                                    <span class="badge @(expense.Status == ExpenseStatus.Paid ? "text-bg-success" : "text-bg-secondary")">
+                                        @expense.Status
+                                    </span>
+                                }
+                                @if (expense.RecurringRuleId is { } ruleId)
+                                {
+                                    <a class="badge text-bg-info text-decoration-none"
+                                       href="@($"money/recurring?rule={ruleId}")">Recurring</a>
+                                }
+                                <span>@expense.Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</span>
+                                <span>@item.CategoryName</span>
+                                <span class="text-body-secondary">@expense.Bucket</span>
+                                @if (expense.PaymentMethod is { } method)
+                                {
+                                    <span class="text-body-secondary">@method.Label()</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="text-end text-nowrap">
+                            <div class="fw-semibold">@expense.Amount</div>
+                            @if (expense.Amount.Currency != DisplayCurrency)
+                            {
+                                <div class="small text-body-secondary">
+                                    ≈ @expense.Amount.ConvertTo(DisplayCurrency, item.EurJpy)
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    @if (expense.Planned is { } planned && expense.Variance is { } variance)
+                    {
+                        <div class="small">Planned @planned, variance @(variance.Amount > 0 ? "+" : "")@variance</div>
+                    }
+
+                    @if (expense.Notes is not null)
+                    {
+                        <div class="small text-body-secondary text-break" style="white-space: pre-line">@expense.Notes</div>
+                    }
+
+                    <div class="d-flex flex-wrap gap-3">
+                        @if (deletingId == expense.Id)
+                        {
+                            <span class="small align-self-center">@DeleteQuestion(expense)</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(expense.Id)">
+                                @(IsSkippable(expense) ? "Skip" : "Delete")
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => deletingId = null">
+                                Keep
+                            </button>
+                        }
+                        else
+                        {
+                            @if (expense.Status == ExpenseStatus.Planned)
+                            {
+                                <button type="button" class="btn btn-link btn-sm p-0"
+                                        @onclick="() => StartPaymentAsync(expense.Id)">
+                                    Mark as paid
+                                </button>
+                            }
+                            @if (expense.Status == ExpenseStatus.Skipped)
+                            {
+                                <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => RestoreAsync(expense.Id)">
+                                    Restore
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => StartEditAsync(expense.Id)">
+                                    Edit
+                                </button>
+                            }
+                            @if (expense.Status != ExpenseStatus.Skipped || expense.RecurringRuleId is null)
+                            {
+                                <button type="button" class="btn btn-link btn-sm p-0 link-danger"
+                                        @onclick="() => deletingId = expense.Id">
+                                    @(IsSkippable(expense) ? "Skip" : "Delete")
+                                </button>
+                            }
+                        }
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private readonly CancellationTokenSource cancellation = new();
+    private IReadOnlyList<Category> categories = [];
+    private ExpenseList? list;
+    private DateOnly? from;
+    private DateOnly? to;
+    private ExpenseBucket? bucketFilter;
+    private ExpenseStatus? statusFilter;
+    private Guid? categoryFilter;
+    private ExpenseInput? editing;
+    private bool isNew;
+    private ExpensePayment? payment;
+    private Guid? deletingId;
+
+    [CascadingParameter(Name = "DisplayCurrency")]
+    public Currency DisplayCurrency { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RecurringExpenseService.GenerateAsync(cancellation.Token);
+        categories = await CategoryService.GetAllAsync(cancellation.Token);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        list = await ExpenseService.GetListAsync(
+            new ExpenseFilter(from, to, bucketFilter, statusFilter, categoryFilter),
+            cancellation.Token);
+
+    private static bool IsSkippable(Expense expense) =>
+        expense is { RecurringRuleId: not null, Status: ExpenseStatus.Planned };
+
+    private static string DeleteQuestion(Expense expense) => expense switch
+    {
+        { RecurringRuleId: null } => "Delete this expense?",
+        { Status: ExpenseStatus.Planned } => "Skip this entry? You can restore it with the Skipped status filter.",
+        _ => "Delete this payment? An entry for this month or next month is planned again.",
+    };
+
+    private async Task StartAddAsync()
+    {
+        payment = null;
+        editing = await ExpenseService.CreateInputAsync(cancellation.Token);
+        editing.Currency = DisplayCurrency;
+        isNew = true;
+    }
+
+    private async Task StartEditAsync(Guid id)
+    {
+        payment = null;
+        editing = await ExpenseService.FindAsync(id, cancellation.Token);
+        isNew = false;
+    }
+
+    private void CloseForm() => editing = null;
+
+    private async Task CloseFormAsync()
+    {
+        editing = null;
+        await LoadAsync();
+    }
+
+    private async Task StartPaymentAsync(Guid id)
+    {
+        editing = null;
+        payment = await ExpenseService.StartPaymentAsync(id, cancellation.Token);
+        if (payment is null)
+        {
+            // Another tab paid or deleted it.
+            await LoadAsync();
+        }
+    }
+
+    private void CancelPayment() => payment = null;
+
+    private async Task<IReadOnlyList<ValidationError>> PayAsync(ExpensePayment submitted)
+    {
+        var errors = await ExpenseService.MarkPaidAsync(submitted, cancellation.Token);
+        if (errors.Count == 0)
+        {
+            payment = null;
+            await LoadAsync();
+            StateHasChanged();
+        }
+
+        return errors;
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await ExpenseService.DeleteAsync(id, cancellation.Token);
+        await RecurringExpenseService.GenerateAsync(cancellation.Token);
+        deletingId = null;
+        await LoadAsync();
+    }
+
+    private async Task RestoreAsync(Guid id)
+    {
+        await ExpenseService.RestoreAsync(id, cancellation.Token);
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}
