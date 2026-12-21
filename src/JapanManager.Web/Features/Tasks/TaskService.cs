@@ -80,7 +80,6 @@ public class TaskService(
                     .Where(task => filter.Phase is null || task.Phase == filter.Phase)
                     .OrderBy(task => task.Status == RelocationTaskStatus.Done)
                     .ThenBy(task => task.DueDate ?? DateOnly.MaxValue)
-                    .ThenBy(task => task.Priority)
                     .ThenBy(task => task.Title, StringComparer.OrdinalIgnoreCase)
                     .Select(task => new TaskItem(
                         task,

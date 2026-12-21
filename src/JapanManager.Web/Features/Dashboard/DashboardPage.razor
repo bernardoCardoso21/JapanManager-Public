@@ -18,9 +18,30 @@
 
 <PageTitle>Dashboard</PageTitle>
 
-<h1>Dashboard</h1>
+<h1 class="page-title">Dashboard</h1>
 
 <div class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-3">
+    <DashboardCard TData="Countdown" Title="Countdown" Href="settings" ColumnClass="dashboard-hero"
+                   Load="DashboardService.GetCountdownAsync"
+                   Hidden="countdown => countdown.HasDates && countdown.Next is null">
+        @if (context.Next is { } step)
+        {
+            @if (step.Days == 0)
+            {
+                <div class="hero-number">Today</div>
+            }
+            else
+            {
+                <div class="hero-number">@step.Days<span class="hero-unit">@(step.Days == 1 ? "day" : "days")</span></div>
+            }
+            <p class="hero-caption">until @(step.Target == CountdownTarget.Departure ? "departure" : "class start")</p>
+        }
+        else
+        {
+            <p class="mb-0">Set your departure and class start dates in <a href="settings">Settings</a>.</p>
+        }
+    </DashboardCard>
+
     <DashboardCard TData="IReadOnlyList<Deadline>" Title="Next deadlines" Href="tasks" Load="LoadDeadlinesAsync">
         @if (context.Count == 0)
         {
@@ -195,18 +216,6 @@
         <div class="small text-body-secondary">@WorkLabels.Disclaimer</div>
     </DashboardCard>
 
-    <DashboardCard TData="Countdown" Title="Countdown" Href="settings" Load="DashboardService.GetCountdownAsync"
-                   Hidden="countdown => countdown.HasDates && countdown.Next is null">
-        @if (context.Next is { } step)
-        {
-            <div>@(step.Target == CountdownTarget.Departure ? "Departure" : "Class start")</div>
-            <div class="h3 mb-0">@FormatDays(step.Days)</div>
-        }
-        else
-        {
-            <p class="mb-0">Set your departure and class start dates in <a href="settings">Settings</a>.</p>
-        }
-    </DashboardCard>
 </div>
 
 @code {

@@ -34,15 +34,15 @@ Comfortable on a phone, and ready to show as a portfolio piece.
 
 ## Tasks
 
-- [ ] Check every page at 375 px and fix problems
-- [ ] Check keyboard use, labels and contrast
-- [ ] Remove unused template code and styles
-- [ ] Write the README and take screenshots
-- [ ] Decide on Playwright with the user
-- [ ] Complete the privacy check
+- [x] Check every page at 375 px and fix problems
+- [x] Check keyboard use, labels and contrast
+- [x] Remove unused template code and styles
+- [x] Write the README and take screenshots
+- [x] Decide on Playwright with the user: not added, to keep the stack small
+- [x] Complete the privacy check
 
 ## Acceptance criteria
 
-- [ ] Every page has been checked at 375 px and on desktop
-- [ ] Someone new can run the app with sample data by following the README
-- [ ] The public version contains no personal data in its files or history
+- [x] Every page has been checked at 375 px and on desktop
+- [x] Someone new can run the app with sample data by following the README
+- [x] The public version contains no personal data in its files or history

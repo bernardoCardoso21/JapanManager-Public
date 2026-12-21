@@ -12,7 +12,6 @@ public class RelocationTaskConfiguration : IEntityTypeConfiguration<RelocationTa
         builder.Property(task => task.Id).ValueGeneratedNever();
         builder.Property(task => task.Phase).HasConversion<string>();
         builder.Property(task => task.Status).HasConversion<string>();
-        builder.Property(task => task.Priority).HasConversion<string>();
         builder.HasOne<TaskSection>()
             .WithMany()
             .HasForeignKey(task => task.SectionId)

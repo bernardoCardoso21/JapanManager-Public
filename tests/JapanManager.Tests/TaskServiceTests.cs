@@ -92,19 +92,18 @@ public sealed class TaskServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetGroupsAsync_WithinGroup_OrdersByDoneThenDueDateThenPriorityThenTitle()
+    public async Task GetGroupsAsync_WithinGroup_OrdersByDoneThenDueDateThenTitle()
     {
         await AddAsync("Done early", _visa, dueDate: Today, status: RelocationTaskStatus.Done);
-        await AddAsync("Undated", _visa, priority: TaskPriority.High);
-        await AddAsync("Later", _visa, dueDate: Today.AddDays(5), priority: TaskPriority.High);
-        await AddAsync("Soon low", _visa, dueDate: Today.AddDays(1), priority: TaskPriority.Low);
-        await AddAsync("Soon high b", _visa, dueDate: Today.AddDays(1), priority: TaskPriority.High);
-        await AddAsync("Soon high a", _visa, dueDate: Today.AddDays(1), priority: TaskPriority.High);
+        await AddAsync("Undated", _visa);
+        await AddAsync("Later", _visa, dueDate: Today.AddDays(5));
+        await AddAsync("Soon b", _visa, dueDate: Today.AddDays(1));
+        await AddAsync("Soon a", _visa, dueDate: Today.AddDays(1));
 
         var groups = await GetGroupsAsync();
 
         Assert.Equal(
-            ["Soon high a", "Soon high b", "Soon low", "Later", "Undated", "Done early"],
+            ["Soon a", "Soon b", "Later", "Undated", "Done early"],
             groups[0].Tasks.Select(item => item.Task.Title));
     }
 
@@ -419,7 +418,6 @@ public sealed class TaskServiceTests : IDisposable
         TaskSection section,
         DateOnly? dueDate = null,
         RelocationTaskStatus status = RelocationTaskStatus.Todo,
-        TaskPriority priority = TaskPriority.Medium,
         TaskPhase phase = TaskPhase.PreDeparture)
     {
         var task = new RelocationTask
@@ -428,7 +426,6 @@ public sealed class TaskServiceTests : IDisposable
             SectionId = section.Id,
             DueDate = dueDate,
             Status = status,
-            Priority = priority,
             Phase = phase,
         };
         Assert.Empty(await _service.SaveAsync(task, null, CancellationToken.None));

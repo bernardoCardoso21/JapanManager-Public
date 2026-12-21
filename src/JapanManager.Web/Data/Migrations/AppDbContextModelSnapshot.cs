@@ -520,10 +520,6 @@ namespace JapanManager.Web.Data.Migrations
                     b.Property<Guid?>("PlannedExpenseId")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Priority")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<Guid>("SectionId")
                         .HasColumnType("TEXT");
 

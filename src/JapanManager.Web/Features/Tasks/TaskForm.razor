@@ -52,16 +52,6 @@
         </div>
 
         <div class="col-md-4">
-            <label for="task-priority" class="form-label">Priority</label>
-            <InputSelect id="task-priority" class="form-select" @bind-Value="Model.Priority">
-                @foreach (var priority in Enum.GetValues<TaskPriority>())
-                {
-                    <option value="@priority">@priority</option>
-                }
-            </InputSelect>
-        </div>
-
-        <div class="col-md-4">
             <label for="task-due-date" class="form-label">Due date</label>
             <InputDate id="task-due-date" class="form-control" @bind-Value="Model.DueDate"
                        ParsingErrorMessage="Enter a valid date."/>

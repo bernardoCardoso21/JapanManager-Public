@@ -11,6 +11,8 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="mb-0">Tasks</h1>
     <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary" @onclick="CollapseAll">Collapse all</button>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ExpandAll">Expand all</button>
         <a class="btn btn-outline-secondary" href="tasks/sections">Sections</a>
         <button type="button" class="btn btn-primary" @onclick="StartAdd">Add task</button>
     </div>
@@ -64,7 +66,14 @@
     {
         <section @key="group.Name" class="mb-4">
             <div class="d-flex justify-content-between align-items-baseline gap-2">
-                <h2 class="h5 mb-1">@group.Name</h2>
+                <h2 class="h5 mb-1">
+                    <button type="button" class="btn btn-link link-body-emphasis text-decoration-none p-0 fw-semibold text-start"
+                            aria-expanded="@(!collapsed.Contains(group.Name))"
+                            @onclick="() => ToggleGroup(group.Name)">
+                        <span aria-hidden="true">@(collapsed.Contains(group.Name) ? "▸" : "▾")</span>
+                        @group.Name
+                    </button>
+                </h2>
                 @if (group.Progress is { } progress)
                 {
                     <span class="small text-body-secondary text-nowrap">
@@ -82,6 +91,8 @@
                 </div>
             }
 
+            @if (!collapsed.Contains(group.Name))
+            {
             @if (group.Tasks.Count == 0)
             {
                 <p class="small text-body-secondary">No tasks.</p>
@@ -133,7 +144,6 @@
                                             </span>
                                         }
 
-                                        <span>@task.Priority priority</span>
                                         <span>@task.Status</span>
                                         <span class="text-body-secondary">
                                             @(grouping == TaskGrouping.Section ? task.Phase.Label() : item.SectionName)
@@ -188,6 +198,7 @@
                     </li>
                 }
             </ul>
+            }
         </section>
     }
 }
@@ -204,6 +215,25 @@
     private Guid? deletingId;
     private ExpensePayment? payment;
     private Guid? payingTaskId;
+    private readonly HashSet<string> collapsed = [];
+
+    private void ToggleGroup(string name)
+    {
+        if (!collapsed.Remove(name))
+        {
+            collapsed.Add(name);
+        }
+    }
+
+    private void CollapseAll()
+    {
+        foreach (var group in groups ?? [])
+        {
+            collapsed.Add(group.Name);
+        }
+    }
+
+    private void ExpandAll() => collapsed.Clear();
 
     protected override async Task OnInitializedAsync()
     {

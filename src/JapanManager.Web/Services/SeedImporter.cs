@@ -347,7 +347,6 @@ public class SeedImporter(
                 SectionId = section.Id,
                 Phase = row.Phase,
                 Status = row.Status,
-                Priority = row.Priority,
                 DueDate = row.DueDate,
                 Notes = row.Notes,
                 Link = row.Link,
@@ -476,8 +475,6 @@ public class SeedImporter(
         public TaskPhase Phase { get; init; } = TaskPhase.PreDeparture;
 
         public RelocationTaskStatus Status { get; init; } = RelocationTaskStatus.Todo;
-
-        public TaskPriority Priority { get; init; } = TaskPriority.Medium;
 
         public DateOnly? DueDate { get; init; }
 

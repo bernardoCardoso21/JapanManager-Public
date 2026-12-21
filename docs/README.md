@@ -28,7 +28,7 @@ This table is the only place feature status is tracked. Values: `Not started`, `
 | F12 | [Work hours](features/F12-work-hours.md) | F08 | Opus 5.5 | 1 + review | 10 Feb 2027 | Done |
 | F13 | [Export](features/F13-export.md) | F09, F10, F11, F12 | Sonnet 5.5 | 1 | 15 Feb 2027 | Done |
 | F14 | [Login and deployment](features/F14-login-deployment.md) | F13 | Opus 5.5 | 1 + review | 28 Feb 2027 | Done |
-| F15 | [Polish](features/F15-polish.md) | F14 | Sonnet 5.5 | 1 | 10 Mar 2027 | In progress |
+| F15 | [Polish](features/F15-polish.md) | F14 | Sonnet 5.5 | 1 | 10 Mar 2027 | Done |
 
 About 20 context windows: 16 to build and 4 to review. F09-F12 can be reordered, but build them one at a time because each adds a migration and a dashboard card.
 

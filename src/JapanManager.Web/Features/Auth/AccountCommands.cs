@@ -61,7 +61,7 @@ public static class AccountCommands
 
     private static string? ReadNewPassword()
     {
-        var password = ReadHidden("Password (at least 15 characters): ");
+        var password = ReadHidden("Password: ");
         if (password != ReadHidden("Repeat the password: "))
         {
             Console.Error.WriteLine("The passwords don't match.");

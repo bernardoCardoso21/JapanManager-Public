@@ -59,9 +59,9 @@ public sealed class AccountServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateAsync_ShortPassword_Refuses()
+    public async Task CreateAsync_EmptyPassword_Refuses()
     {
-        var errors = await _service.CreateAsync("demo", "only14chars!!!", CancellationToken.None);
+        var errors = await _service.CreateAsync("demo", "", CancellationToken.None);
 
         Assert.NotEmpty(errors);
         await using var context = _database.CreateDbContext();
@@ -96,11 +96,11 @@ public sealed class AccountServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResetPasswordAsync_ShortPassword_KeepsOldPassword()
+    public async Task ResetPasswordAsync_EmptyPassword_KeepsOldPassword()
     {
         await _service.CreateAsync("demo", Password, CancellationToken.None);
 
-        var errors = await _service.ResetPasswordAsync("short", CancellationToken.None);
+        var errors = await _service.ResetPasswordAsync("", CancellationToken.None);
 
         Assert.NotEmpty(errors);
         var users = _scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();

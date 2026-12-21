@@ -16,7 +16,7 @@ public sealed class SeedImporterTests : IDisposable
         {
           "taskSections": ["Visa", "Housing"],
           "tasks": [
-            { "title": "Apply", "section": "visa", "priority": "High", "dueDate": "2027-01-31" },
+            { "title": "Apply", "section": "visa","dueDate": "2027-01-31" },
             { "title": "Move in", "section": "Housing", "phase": "FirstWeeks", "notes": "Bring keys" }
           ]
         }
@@ -102,7 +102,6 @@ public sealed class SeedImporterTests : IDisposable
         var apply = await context.Tasks.SingleAsync(task => task.Title == "Apply");
         Assert.Equal(sections[0].Id, apply.SectionId);
         Assert.Equal(TaskPhase.PreDeparture, apply.Phase);
-        Assert.Equal(TaskPriority.High, apply.Priority);
         Assert.Equal(RelocationTaskStatus.Todo, apply.Status);
         Assert.Equal(new DateOnly(2027, 1, 31), apply.DueDate);
         Assert.Equal(Now, apply.CreatedAt);

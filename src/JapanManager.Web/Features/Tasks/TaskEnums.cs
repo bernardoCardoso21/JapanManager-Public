@@ -16,10 +16,3 @@ public enum RelocationTaskStatus
     Waiting,
     Done,
 }
-
-public enum TaskPriority
-{
-    High,
-    Medium,
-    Low,
-}

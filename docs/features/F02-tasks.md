@@ -17,11 +17,11 @@ Track the relocation to-dos by section and phase. This is the first feature in r
 ## Data model
 
 - `TaskSection`: Id, Name (unique), SortOrder
-- `RelocationTask`: Id, Title, SectionId, Phase, Status, Priority, DueDate?, Notes?, Link?, CompletedAt?, CreatedAt
+- `RelocationTask`: Id, Title, SectionId, Phase, Status, DueDate?, Notes?, Link?, CompletedAt?, CreatedAt
 
 Name the entity `RelocationTask` to avoid clashing with `System.Threading.Tasks.Task`.
 
-Enums: phase (the five in the requirements), status `Todo`/`Doing`/`Waiting`/`Done`, priority `High`/`Medium`/`Low`.
+Enums: phase (the five in the requirements), status `Todo`/`Doing`/`Waiting`/`Done`.
 
 ## Rules
 
@@ -32,7 +32,7 @@ Enums: phase (the five in the requirements), status `Todo`/`Doing`/`Waiting`/`Do
 - Empty groups are listed when no filter is active. With a filter, groups without matches are hidden.
 - Title and section are required. Links must be absolute `http` or `https` URLs, which also blocks `javascript:` links.
 - A section that still has tasks can't be deleted.
-- Within a group, unfinished tasks come first, then by due date with undated last, then by priority, then by title.
+- Within a group, unfinished tasks come first, then by due date with undated last, then by title.
 
 ## Seed importer
 

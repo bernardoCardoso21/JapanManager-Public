@@ -8,7 +8,6 @@
     {
       "title": "Send the application form to the example school",
       "section": "Visa & Admin",
-      "priority": "High",
       "dueDate": "2027-01-15",
       "link": "https://example.com/apply"
     },
@@ -28,7 +27,6 @@
       "title": "Weigh the suitcases",
       "section": "Packing & Shipping",
       "phase": "TravelAndArrival",
-      "priority": "Low",
       "status": "Done"
     }
   ],

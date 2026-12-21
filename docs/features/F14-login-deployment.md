@@ -19,7 +19,7 @@ Run the app in Docker on my own PC, behind a login, with daily backups and a tes
 - Hosting was dropped (Dec 2026): it had to be free, and the free container platforms have no persistent disk for SQLite. The app runs locally in Docker Desktop instead.
 - The published port is bound to `127.0.0.1`, so other devices can't reach it. Browsers accept `Secure` cookies on `http://localhost`, so no TLS is needed.
 - The database and Data Protection keys are in a Docker named volume (the WSL2 ext4 disk), not a Windows bind mount, which can break SQLite locking. Backups go to a bind mount (`backups/docker`), so they are plain files on the Windows disk, outside the container.
-- Password: at least 15 characters, no composition rules. Lockout: 5 failures, then 15 minutes.
+- Password: no minimum length, no composition rules (only non-empty). Lockout: 5 failures, then 15 minutes.
 - The login cookie is always `Secure`. The antiforgery cookie is `Secure` only over HTTPS: antiforgery refuses `SecurePolicy = Always` on a plain-HTTP request.
 - The container only accepts the host names `localhost` and `127.0.0.1` (`AllowedHosts`), which blocks DNS rebinding.
 - The code lives in `Features/Auth`, because `Account` is already a Savings entity.

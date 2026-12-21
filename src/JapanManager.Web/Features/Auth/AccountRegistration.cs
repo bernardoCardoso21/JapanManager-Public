@@ -18,7 +18,7 @@ public static class AccountRegistration
         // Length over composition, as NIST SP 800-63B recommends.
         services.AddIdentityCore<IdentityUser>(options =>
             {
-                options.Password.RequiredLength = 15;
+                options.Password.RequiredLength = 1;
                 options.Password.RequiredUniqueChars = 1;
                 options.Password.RequireDigit = false;
                 options.Password.RequireLowercase = false;

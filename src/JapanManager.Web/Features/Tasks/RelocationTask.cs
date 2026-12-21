@@ -12,8 +12,6 @@ public class RelocationTask
 
     public RelocationTaskStatus Status { get; set; } = RelocationTaskStatus.Todo;
 
-    public TaskPriority Priority { get; set; } = TaskPriority.Medium;
-
     public DateOnly? DueDate { get; set; }
 
     public string? Notes { get; set; }

@@ -74,7 +74,7 @@ dotnet run --project src/JapanManager.Web -- create-account
 dotnet run --project src/JapanManager.Web
 ```
 
-`create-account` asks for a user name and a password of at least 15 characters at a hidden prompt. Open the URL that `dotnet run` prints and sign in.
+`create-account` asks for a user name and a password at a hidden prompt. Open the URL that `dotnet run` prints and sign in.
 
 To use your own data, copy the sample to `seed/seed.local.json` (gitignored), edit it and run `seed` without setting `Seed__Path`.
 

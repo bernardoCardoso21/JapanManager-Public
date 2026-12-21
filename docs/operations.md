@@ -24,7 +24,9 @@ docker compose up -d
 
 Run `migrate` before `up`: the app writes its first daily backup as soon as it starts, and without the schema that backup would be an empty database.
 
-`create-account` asks for a user name and then the password twice, without showing it. The password must be at least 15 characters. The command refuses to run if an account already exists, and never takes the password as an argument, so it can't end up in shell history.
+`create-account` asks for a user name and then the password twice, without showing it. The command refuses to run if an account already exists, and never takes the password as an argument, so it can't end up in shell history.
+
+Day to day, run `./start.ps1` instead of `docker compose up -d`: it opens `http://localhost:8080` in the browser straight away and starts the app. The page may not load until the app has finished starting; refresh after a few seconds.
 
 Check that it runs: `curl http://localhost:8080/health` answers `Healthy`.
 

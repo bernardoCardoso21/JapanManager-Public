@@ -4,7 +4,7 @@
 
 @if (data is null || Hidden?.Invoke(data) != true)
 {
-    <div class="col">
+    <div class="col @ColumnClass">
         <section class="card h-100" aria-label="@Title">
             <div class="card-header">
                 <h2 class="h5 mb-0"><a href="@Href">@Title</a></h2>
@@ -40,6 +40,9 @@
 
     [Parameter, EditorRequired]
     public string Title { get; set; } = "";
+
+    [Parameter]
+    public string? ColumnClass { get; set; }
 
     [Parameter, EditorRequired]
     public string Href { get; set; } = "";
