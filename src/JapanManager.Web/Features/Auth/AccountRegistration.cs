@@ -15,7 +15,7 @@ public static class AccountRegistration
         services.AddAuthentication(IdentityConstants.ApplicationScheme)
             .AddIdentityCookies();
 
-        // Length over composition, as NIST SP 800-63B recommends.
+        // No password rules beyond non-empty: the app is only reachable from 127.0.0.1, and lockout limits guessing.
         services.AddIdentityCore<IdentityUser>(options =>
             {
                 options.Password.RequiredLength = 1;
