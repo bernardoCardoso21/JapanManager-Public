@@ -4,7 +4,9 @@ A personal web app for planning a move abroad and keeping on top of life after i
 
 It is built for one user and one machine, on purpose. The aim is a small codebase with clear business rules and good tests, not a platform.
 
-![Tasks grouped by section](docs/screenshots/tasks.jpg)
+![Dashboard with the departure countdown](docs/screenshots/dashboard.jpg)
+
+![Tasks grouped by section, with collapsible groups](docs/screenshots/tasks.jpg)
 
 ![Money: relocation fund and monthly budget](docs/screenshots/money.jpg)
 
@@ -14,7 +16,7 @@ The screenshots use the fictional data in `seed/seed.sample.json`.
 
 ## Features
 
-- **Tasks** by section and phase, with due dates, priorities and links to planned expenses
+- **Tasks** by section and phase, with due dates, collapsible groups and links to planned expenses
 - **Money**: a one-off relocation fund and a monthly budget, planned versus actual, in EUR and JPY
 - **Expenses**, a daily spending tracker and recurring expenses that generate entries per period without duplicates
 - **Exchange rates** fetched automatically and stored with their date, with a separate planning rate for budgets
